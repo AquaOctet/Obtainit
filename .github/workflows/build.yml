@@ -55,9 +55,9 @@ jobs:
           name: obtainit-linux
           if-no-files-found: error
           path: |
-            target/release/bundle/**/*.deb
-            target/release/bundle/**/*.rpm
-            target/release/bundle/**/*.AppImage
+            target/release/bundle/deb/Obtainit*.deb
+            target/release/bundle/rpm/Obtainit*.rpm
+            target/release/bundle/appimage/Obtainit*.AppImage
 
   release:
     needs: build
@@ -86,4 +86,6 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           mapfile -d '' files < <(find artifacts -type f -print0)
+          # Installed copies pick their update from these, so allow no strays.
+          [ "${#files[@]}" = 3 ] || { printf '%s\n' "::error::expected 3 files" "${files[@]}"; exit 1; }
           gh release create "$TAG" --draft --verify-tag --title "Obtainit $TAG" --generate-notes "${files[@]}"
