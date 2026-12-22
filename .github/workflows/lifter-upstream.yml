@@ -2,7 +2,7 @@ name: Watch upstream lifter
 
 # Daily: if cjrh/lifter has a release newer than the one lifter-core tracks
 # (crates/lifter-core/UPSTREAM), open a PR with the upstream changes to port.
-# Merging it releases nothing; run the Release workflow when ready.
+# Merging it releases nothing; see scripts/release.sh.
 on:
   schedule:
     - cron: "17 5 * * *"
