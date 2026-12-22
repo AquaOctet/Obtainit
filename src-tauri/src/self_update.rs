@@ -12,11 +12,12 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::import_export::new_app;
-use crate::model::{AppSettings, Asset, InstallKind, SourceKind};
+use crate::model::{App, AppSettings, Asset, InstallKind, Installed, SourceKind};
 use crate::ops::{progress, state};
-use crate::{resolve, store, system};
+use crate::{resolve, sources, store, system};
 
 pub const REPO_URL: &str = "https://github.com/AquaOctet/Obtainit";
+const ICON_URL: &str = "https://raw.githubusercontent.com/AquaOctet/Obtainit/main/src-tauri/icons/128x128.png";
 const PROGRESS_ID: &str = "obtainit-self";
 /// Only files named like this are Obtainit itself.
 const ASSET_FILTER: &str = "^Obtainit[_-]";
@@ -104,6 +105,68 @@ fn kind_for(m: &Method) -> Option<InstallKind> {
     })
 }
 
+/// Pick only Obtainit's own file, of the kind this copy was installed from.
+fn app_settings(kind: Option<InstallKind>) -> AppSettings {
+    AppSettings {
+        install_kind: kind
+            .and_then(|k| serde_json::to_value(k).ok())
+            .and_then(|v| v.as_str().map(String::from))
+            .unwrap_or_else(|| "auto".into()),
+        exe_mode: "installer".into(),
+        asset_filter: ASSET_FILTER.into(),
+        ..Default::default()
+    }
+}
+
+/// Is this list entry Obtainit itself?
+pub fn is_self(app: &App) -> bool {
+    app.source == SourceKind::Github
+        && sources::github::repo_of(&app.url)
+            .is_ok_and(|r| REPO_URL.trim_start_matches("https://github.com/").eq_ignore_ascii_case(&r))
+}
+
+/// Show Obtainit in its own app list, at the version that is running.
+pub fn list_self(s: &mut store::Store) {
+    let kind = kind_for(&method());
+    if list_in(&mut s.apps, &mut s.settings.self_listed, kind) {
+        s.save_settings();
+    }
+    s.save_apps();
+}
+
+/// True the first time, when the entry is added.
+fn list_in(apps: &mut Vec<App>, listed: &mut bool, kind: Option<InstallKind>) -> bool {
+    let first = !std::mem::replace(listed, true);
+    if first && !apps.iter().any(is_self) {
+        let mut a = new_app(REPO_URL, SourceKind::Github, "Obtainit", app_settings(kind));
+        a.author = "AquaOctet".into();
+        a.description = "This app. Installs and updates your other apps.".into();
+        a.icon_url = Some(ICON_URL.into());
+        apps.push(a);
+    }
+    for a in apps.iter_mut().filter(|a| is_self(a)) {
+        a.settings.install_kind = app_settings(kind).install_kind;
+        if a.installed.as_ref().is_some_and(|i| i.manual && i.version == current_version()) {
+            continue;
+        }
+        a.installed = Some(Installed {
+            version: current_version().into(),
+            commit: None,
+            kind: kind.unwrap_or(InstallKind::Unknown),
+            asset_name: String::new(),
+            paths: vec![],
+            executable: None,
+            package_name: None,
+            desktop_entry: None,
+            installed_at: Utc::now(),
+            sha256: None,
+            // Not installed by Obtainit, so it never removes itself.
+            manual: true,
+        });
+    }
+    first
+}
+
 pub fn cached() -> Option<Status> {
     STATUS.lock().unwrap().clone()
 }
@@ -113,16 +176,7 @@ pub fn check(h: &AppHandle) -> Status {
     let m = method();
     let global = state(h).store.lock().unwrap().settings.clone();
     let kind = kind_for(&m);
-    let settings = AppSettings {
-        install_kind: kind
-            .and_then(|k| serde_json::to_value(k).ok())
-            .and_then(|v| v.as_str().map(String::from))
-            .unwrap_or_else(|| "auto".into()),
-        exe_mode: "installer".into(),
-        asset_filter: ASSET_FILTER.into(),
-        ..Default::default()
-    };
-    let app = new_app(REPO_URL, SourceKind::Github, "Obtainit", settings);
+    let app = new_app(REPO_URL, SourceKind::Github, "Obtainit", app_settings(kind));
     let mut st = Status {
         current: current_version().into(),
         latest: None,
@@ -148,7 +202,10 @@ pub fn check(h: &AppHandle) -> Status {
             st.notes = latest.notes;
             st.release_url = latest.release_url;
         }
-        Err(e) => st.error = Some(format!("{e:#}")),
+        Err(e) => {
+            log::warn!("self-update: check failed: {e:#}");
+            st.error = Some(format!("{e:#}"));
+        }
     }
     log::info!(
         "self-update: running {} ({:?}), latest {:?}",
@@ -191,6 +248,11 @@ fn sh_quote(s: &str) -> String {
 
 /// Download the new version, install it, and restart Obtainit.
 pub fn apply(h: &AppHandle) -> Result<()> {
+    apply_as(h, PROGRESS_ID)
+}
+
+/// The same, reporting progress for this app id.
+pub fn apply_as(h: &AppHandle, progress_id: &str) -> Result<()> {
     let st = match cached() {
         Some(s) if s.available => s,
         _ => check(h),
@@ -215,7 +277,7 @@ pub fn apply(h: &AppHandle) -> Result<()> {
         &mut |r, t| {
             if r == 0 || r - last >= 256 * 1024 || t == Some(r) {
                 last = r;
-                progress(h, PROGRESS_ID, "downloading", r, t, None);
+                progress(h, progress_id, "downloading", r, t, None);
             }
         },
     )?;
@@ -224,7 +286,7 @@ pub fn apply(h: &AppHandle) -> Result<()> {
         bail!("checksum mismatch for {} — update aborted", asset.name);
     }
     log::info!("self-update: sha256 verified");
-    progress(h, PROGRESS_ID, "installing", 0, None, None);
+    progress(h, progress_id, "installing", 0, None, None);
 
     // Come back the way we were: hidden in the tray, or with a window.
     let hidden = h
@@ -295,6 +357,28 @@ pub fn apply(h: &AppHandle) -> Result<()> {
 mod tests {
     use super::*;
     use crate::model::{RawAsset, Release};
+
+    #[test]
+    fn lists_itself_once_at_the_running_version() {
+        let (mut apps, mut listed) = (vec![], false);
+        assert!(list_in(&mut apps, &mut listed, Some(InstallKind::Rpm)));
+        assert!(is_self(&apps[0]) && apps[0].settings.install_kind == "rpm");
+        assert!(!crate::ops::auto_updatable(&apps[0]));
+
+        // After an update, the next start shows the new version.
+        apps[0].installed.as_mut().unwrap().version = "0.0.1".into();
+        assert!(!list_in(&mut apps, &mut listed, Some(InstallKind::Rpm)));
+        assert_eq!((apps.len(), apps[0].installed.as_ref().unwrap().version.as_str()), (1, current_version()));
+
+        // Removed stays removed; added by hand isn't doubled.
+        apps.clear();
+        list_in(&mut apps, &mut listed, None);
+        assert!(apps.is_empty());
+        apps.push(new_app("https://github.com/aquaoctet/obtainit/", SourceKind::Github, "Mine", Default::default()));
+        list_in(&mut apps, &mut false, None);
+        assert!(apps.len() == 1 && apps[0].installed.is_some());
+        assert!(!is_self(&new_app("https://github.com/x/Obtainit", SourceKind::Github, "x", Default::default())));
+    }
 
     #[test]
     fn build_tools_are_never_taken_for_obtainit() {

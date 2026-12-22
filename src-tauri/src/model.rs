@@ -397,6 +397,8 @@ pub struct Settings {
     pub self_update_check: bool,
     /// Install Obtainit updates by itself (and restart) when found.
     pub self_update_auto: bool,
+    /// Obtainit was put in the app list once; removing it there is final.
+    pub self_listed: bool,
 
     // System
     pub close_to_tray: bool,
@@ -469,6 +471,7 @@ impl Default for Settings {
             include_prereleases_by_default: false,
             confirm_bulk_update: true,
             self_update_check: true,
+            self_listed: false,
             self_update_auto: false,
             close_to_tray: true,
             start_minimized: false,

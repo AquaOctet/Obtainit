@@ -77,7 +77,7 @@ const settings: Settings = {
   theme: "system", pure_black: false, seed_color: "#6750A4", accent_color: "", light_theme: "", dark_theme: "", custom_themes: [], list_density: "comfortable", sort_by: "status",
   group_by_category: false, check_interval_minutes: 360, check_on_start: true, background_updates: false,
   notifications: true, only_check_installed: false, parallel_checks: 6, include_prereleases_by_default: false,
-  confirm_bulk_update: true, self_update_check: true, self_update_auto: false, close_to_tray: true, start_minimized: false, autostart: false,
+  confirm_bulk_update: true, self_update_check: true, self_update_auto: false, self_listed: true, close_to_tray: true, start_minimized: false, autostart: false,
   bin_dir: "/home/me/.local/bin", apps_dir: "/home/me/Applications", keep_downloads: false,
   kind_priority: ["appimage", "archive", "binary", "deb", "rpm", "pacman", "flatpak", "snap"],
   github_cli: false, github_token: "", gitlab_token: "", gitlab_host: "gitlab.com", forgejo_token: "", forgejo_host: "codeberg.org",
