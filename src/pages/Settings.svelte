@@ -303,8 +303,12 @@
     <div class="grid2">
       <md-outlined-text-field label="GitLab token" type={showTokens ? "text" : "password"} value={s.gitlab_token}
         onchange={(e: Event) => set("gitlab_token", val(e).trim())}></md-outlined-text-field>
+      <md-outlined-text-field label="Send GitLab token only to" value={s.gitlab_host}
+        onchange={(e: Event) => set("gitlab_host", val(e).trim())}></md-outlined-text-field>
       <md-outlined-text-field label="Codeberg / Forgejo token" type={showTokens ? "text" : "password"} value={s.forgejo_token}
         onchange={(e: Event) => set("forgejo_token", val(e).trim())}></md-outlined-text-field>
+      <md-outlined-text-field label="Send Forgejo token only to" value={s.forgejo_host}
+        onchange={(e: Event) => set("forgejo_host", val(e).trim())}></md-outlined-text-field>
     </div>
   </div>
 
@@ -336,7 +340,7 @@
           {:else if su?.checked_at}
             Installed as {METHOD[su.method]} · checked {ago(su.checked_at)}
           {:else}
-            Updates come from github.com/Shantil-K/Obtainit as ready-built files.
+            Updates come from github.com/AquaOctet/Obtainit as ready-built files.
           {/if}
         </div>
       </div>

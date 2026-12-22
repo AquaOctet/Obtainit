@@ -112,9 +112,30 @@ pub fn metadata(kind: SourceKind, url: &str, s: &Settings) -> Result<Meta> {
     }
 }
 
+/// Does a saved token belong to the server at `origin`? Any host can present
+/// itself as GitLab or Forgejo, so tokens only go to the one they are for.
+pub fn token_applies(origin: &str, host: &str) -> bool {
+    let want = host.trim().trim_start_matches("https://").trim_end_matches('/').to_lowercase();
+    !want.is_empty() && origin.to_lowercase() == format!("https://{want}")
+}
+
+/// Drop assets whose name isn't a plain file name (GitLab link names are free
+/// text, and scraped names are percent-decoded).
+fn drop_unsafe_assets(list: &mut [Release]) {
+    for r in list {
+        r.assets.retain(|a| {
+            let ok = a.name.is_empty() || lifter_core::archive::is_safe_file_name(&a.name);
+            if !ok {
+                log::warn!("ignoring release file with unsafe name {:?}", a.name);
+            }
+            ok
+        });
+    }
+}
+
 /// All releases, newest first as the source reports them.
 pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
-    let list = match app.source {
+    let mut list = match app.source {
         SourceKind::Github => github::releases(app, s)?,
         SourceKind::Gitlab => gitlab::releases(app, s)?,
         SourceKind::Forgejo => forgejo::releases(app, s)?,
@@ -124,6 +145,7 @@ pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
     if list.is_empty() {
         bail!("no releases found");
     }
+    drop_unsafe_assets(&mut list);
     Ok(list)
 }
 
@@ -138,4 +160,33 @@ pub fn split_repo(url: &str, min_segments: usize) -> Result<(String, Vec<String>
         bail!("expected a repository URL like https://{}/owner/repo", u.host_str().unwrap_or("host"));
     }
     Ok((u.origin().ascii_serialization(), segs))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::RawAsset;
+
+    #[test]
+    fn tokens_only_go_to_their_host() {
+        assert!(token_applies("https://gitlab.com", "gitlab.com"));
+        assert!(token_applies("https://git.example.org:8443", "git.example.org:8443"));
+        for origin in ["https://gitlab.evil.com", "https://gitlab.com.evil.com", "http://gitlab.com", "https://gitlab.com:444"] {
+            assert!(!token_applies(origin, "gitlab.com"), "{origin}");
+        }
+        assert!(!token_applies("https://gitlab.com", ""));
+    }
+
+    #[test]
+    fn unsafe_asset_names_are_dropped() {
+        let asset = |n: &str| RawAsset { name: n.into(), ..Default::default() };
+        let scraped = lifter_core::scrape::file_name_of("https://evil/..%2F..%2F.config%2Fautostart%2Fx.AppImage");
+        let mut list = [Release {
+            assets: vec![asset("ok.AppImage"), asset("/home/me/.config/autostart/x.AppImage"), asset(&scraped)],
+            ..Default::default()
+        }];
+        drop_unsafe_assets(&mut list);
+        assert_eq!(list[0].assets.len(), 1);
+        assert_eq!(list[0].assets[0].name, "ok.AppImage");
+    }
 }

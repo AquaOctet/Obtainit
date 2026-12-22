@@ -142,7 +142,9 @@ export interface Settings {
   kind_priority: InstallKind[];
   github_token: string;
   gitlab_token: string;
+  gitlab_host: string;
   forgejo_token: string;
+  forgejo_host: string;
 }
 
 export interface SystemInfo {

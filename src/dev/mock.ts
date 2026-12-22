@@ -80,7 +80,7 @@ const settings: Settings = {
   confirm_bulk_update: true, self_update_check: true, self_update_auto: false, close_to_tray: true, start_minimized: false, autostart: false,
   bin_dir: "/home/me/.local/bin", apps_dir: "/home/me/Applications", keep_downloads: false,
   kind_priority: ["appimage", "archive", "binary", "deb", "rpm", "pacman", "flatpak", "snap"],
-  github_token: "", gitlab_token: "", forgejo_token: "",
+  github_token: "", gitlab_token: "", gitlab_host: "gitlab.com", forgejo_token: "", forgejo_host: "codeberg.org",
 };
 
 const system = {
@@ -100,7 +100,7 @@ mockIPC(
       case "self_update_status":
         return {
           current: "0.1.0", latest: "0.2.0", available: true, method: "app_image", can_install: true, asset: null,
-          notes: "", release_url: "https://github.com/Shantil-K/Obtainit/releases", error: null, checked_at: day(0.01),
+          notes: "", release_url: "https://github.com/AquaOctet/Obtainit/releases", error: null, checked_at: day(0.01),
         };
       case "save_settings":
         return a.settings;

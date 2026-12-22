@@ -407,7 +407,11 @@ pub struct Settings {
     // Accounts
     pub github_token: String,
     pub gitlab_token: String,
+    /// The only host `gitlab_token` is sent to.
+    pub gitlab_host: String,
     pub forgejo_token: String,
+    /// The only host `forgejo_token` is sent to.
+    pub forgejo_host: String,
 }
 
 impl Default for Settings {
@@ -469,7 +473,9 @@ impl Default for Settings {
             kind_priority,
             github_token: String::new(),
             gitlab_token: String::new(),
+            gitlab_host: "gitlab.com".into(),
             forgejo_token: String::new(),
+            forgejo_host: "codeberg.org".into(),
         }
     }
 }
