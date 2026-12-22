@@ -10,7 +10,7 @@ use super::{slug, Ctx, Outcome};
 use crate::model::{InstallKind, Installed};
 use crate::system::{self, has, run, run_privileged, run_stdout};
 
-fn applications_dir() -> PathBuf {
+pub fn applications_dir() -> PathBuf {
     dirs::data_dir().unwrap_or_default().join("applications")
 }
 
@@ -45,6 +45,7 @@ pub fn appimage(ctx: &Ctx) -> Result<Outcome> {
     let dir = PathBuf::from(&ctx.settings.apps_dir);
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let dest = dir.join(format!("{}.AppImage", slug(&ctx.app.name)));
+    ctx.may_write(&dest)?;
     let tmp = dir.join(format!(".{}.obtainit-tmp", slug(&ctx.app.name)));
     std::fs::copy(ctx.file, &tmp)?;
     archive::replace_file(&tmp, &dest)?;

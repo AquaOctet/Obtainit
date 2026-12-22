@@ -35,7 +35,7 @@ jobs:
             echo "new=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           branch="lifter-sync/$latest"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+          if [ "$(gh pr list --head "$branch" --state all --json number --jq length)" != 0 ]; then
             echo "A sync PR for $latest already exists."
             echo "new=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -74,7 +74,10 @@ jobs:
             cat files.txt
             echo
             echo "## Commits"
+            # Fenced, so upstream text can't mention people or close issues.
+            echo '```'
             cat commits.txt
+            echo '```'
           } > crates/lifter-core/UPSTREAM_CHANGES.md
 
           git config user.name "github-actions[bot]"
@@ -82,7 +85,8 @@ jobs:
           git checkout -b "$BRANCH"
           git add crates/lifter-core/UPSTREAM crates/lifter-core/UPSTREAM_CHANGES.md
           git commit -m "Track lifter $LATEST"
-          git push origin "$BRANCH"
+          # A branch left by a run that couldn't open its PR is reused.
+          git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null || git push origin "$BRANCH"
 
           {
             echo "lifter **$LATEST** is out (was $PINNED)."

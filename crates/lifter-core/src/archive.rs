@@ -409,6 +409,10 @@ pub fn extract_all(path: &Path, kind: ArchiveKind, dest_dir: &Path) -> Result<()
 #[cfg(unix)]
 pub fn set_executable(path: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
+    // Changing the mode would follow a link to some other file.
+    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Ok(());
+    }
     let mut perms = std::fs::metadata(path)?.permissions();
     if perms.mode() & 0o111 == 0 {
         perms.set_mode(0o755);

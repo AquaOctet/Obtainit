@@ -7,7 +7,7 @@
 
   const html = $derived(
     DOMPurify.sanitize(marked.parse(source || "", { async: false, gfm: true, breaks: false }) as string, {
-      FORBID_TAGS: ["style", "iframe", "form", "input"],
+      FORBID_TAGS: ["style", "iframe", "form", "input", "area", "map"],
     }),
   );
 

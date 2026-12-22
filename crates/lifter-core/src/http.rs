@@ -25,7 +25,14 @@ pub struct RequestOptions {
     pub max_attempts: u32,
     /// Permit plain `http://` URLs.
     pub allow_insecure: bool,
+    /// Longest a response body may take. `None` = [`TEXT_TIMEOUT`], or
+    /// [`DOWNLOAD_TIMEOUT`] for downloads.
+    pub body_timeout: Option<Duration>,
 }
+
+/// Without a limit, one stalled server would block background checks forever.
+pub const TEXT_TIMEOUT: Duration = Duration::from_secs(120);
+pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 impl Default for RequestOptions {
     fn default() -> Self {
@@ -33,6 +40,7 @@ impl Default for RequestOptions {
             headers: vec![("User-Agent".into(), API_UA.into())],
             max_attempts: 4,
             allow_insecure: false,
+            body_timeout: None,
         }
     }
 }
@@ -55,13 +63,14 @@ impl RequestOptions {
 
 /// Like lifter's `http_agent`: every status comes back as `Ok(Response)` so
 /// the retry loop can look at error bodies.
-pub fn agent(allow_insecure: bool) -> ureq::Agent {
+pub fn agent(allow_insecure: bool, body_timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         // Also applies to redirects, so https can't be downgraded midway.
         .https_only(!allow_insecure)
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_recv_body(Some(body_timeout))
         .build()
         .into()
 }
@@ -92,7 +101,7 @@ pub fn get(url: &str, opts: &RequestOptions) -> Result<Response> {
     let mut attempt = 0;
     loop {
         attempt += 1;
-        let mut req = agent(opts.allow_insecure).get(url);
+        let mut req = agent(opts.allow_insecure, opts.body_timeout.unwrap_or(TEXT_TIMEOUT)).get(url);
         for (k, v) in &opts.headers {
             req = req.header(k.as_str(), v.as_str());
         }
@@ -156,7 +165,8 @@ pub fn download_to(
     dest: &Path,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<Downloaded> {
-    let mut resp = get(url, opts)?;
+    let opts = RequestOptions { body_timeout: opts.body_timeout.or(Some(DOWNLOAD_TIMEOUT)), ..opts.clone() };
+    let mut resp = get(url, &opts)?;
     let total = header_str(&resp, "content-length").and_then(|s| s.parse::<u64>().ok());
     let part = dest.with_extension(match dest.extension().and_then(|e| e.to_str()) {
         Some(e) => format!("{e}.part"),
@@ -223,8 +233,25 @@ mod tests {
     fn agent_refuses_http_unless_allowed() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", l.local_addr().unwrap());
-        let e = agent(false).get(&url).call().unwrap_err();
+        let e = agent(false, TEXT_TIMEOUT).get(&url).call().unwrap_err();
         assert!(matches!(e, ureq::Error::RequireHttpsOnly(_)), "{e}");
+    }
+
+    #[test]
+    fn a_stalled_download_gives_up() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let _ = s.read(&mut [0; 4096]);
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nx").unwrap();
+            std::thread::sleep(Duration::from_secs(20));
+        });
+        let opts = RequestOptions { allow_insecure: true, body_timeout: Some(Duration::from_secs(1)), ..Default::default() };
+        let d = tempfile::tempdir().unwrap();
+        let start = std::time::Instant::now();
+        assert!(download_to(&url, &opts, &d.path().join("f"), &mut |_, _| {}).is_err());
+        assert!(start.elapsed() < Duration::from_secs(10));
     }
 
     /// GitLab and Forgejo tokens go in `Authorization` because that is the

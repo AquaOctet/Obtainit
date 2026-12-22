@@ -158,7 +158,7 @@ fn icon_path(app: &App) -> Option<PathBuf> {
 }
 
 /// Download and install the latest (or a chosen) asset.
-pub fn install(h: &AppHandle, id: &str, asset_name: Option<String>) -> Result<App> {
+pub fn install(h: &AppHandle, id: &str, asset_name: Option<String>, unattended: bool) -> Result<App> {
     let _busy = Busy::take(h, id)?;
     let (mut app, settings) = snapshot(h, id)?;
     if app.latest.is_none() {
@@ -206,8 +206,8 @@ pub fn install(h: &AppHandle, id: &str, asset_name: Option<String>) -> Result<Ap
         }
         progress(h, id, "installing", 0, None, None);
         let icon = if app.settings.create_shortcut { icon_path(&app) } else { None };
-        let ctx = install::Ctx { app: &app, asset: &asset, file: &file, settings: &settings, icon };
-        let mut inst = install::install(&ctx, app.installed.as_ref())?;
+        let ctx = install::Ctx { app: &app, asset: &asset, file: &file, settings: &settings, icon, previous: app.installed.as_ref(), unattended };
+        let mut inst = install::install(&ctx)?;
         inst.version = latest.version.clone();
         inst.commit = latest.commit.clone();
         inst.sha256 = Some(dl.sha256.clone());

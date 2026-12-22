@@ -33,6 +33,7 @@ pub fn binary(ctx: &Ctx) -> Result<Outcome> {
     };
     let name = format!("{name}{}", exe_suffix(&name));
     let dest = archive::join_file_name(&bin, &name)?;
+    ctx.may_write(&dest)?;
     let tmp = bin.join(format!(".{name}.obtainit-tmp"));
     std::fs::copy(ctx.file, &tmp).with_context(|| format!("copying to {}", tmp.display()))?;
     archive::replace_file(&tmp, &dest)?;
@@ -194,11 +195,27 @@ fn extract_binaries(ctx: &Ctx, kind: ArchiveKind, patterns: &[String], desired: 
     let bin = PathBuf::from(&ctx.settings.bin_dir);
     let desired = if desired.is_empty() { None } else { Some(desired) };
     let targets = archive::build_targets(patterns, desired)?;
-    let written = archive::extract_targets(ctx.file, kind, &targets, &bin)?;
-    for w in &written {
-        archive::set_executable(w)?;
-    }
-    let paths: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    // The archive decides the names, so unpack aside and check them all
+    // before anything lands in the bin folder.
+    let staging = bin.join(format!(".{}.obtainit-staging", slug(&ctx.app.name)));
+    let _ = std::fs::remove_dir_all(&staging);
+    let res = (|| -> Result<Vec<PathBuf>> {
+        let mut moves = Vec::new();
+        for from in archive::extract_targets(ctx.file, kind, &targets, &staging)? {
+            archive::set_executable(&from)?;
+            let dest = bin.join(from.file_name().unwrap_or_default());
+            ctx.may_write(&dest)?;
+            if !moves.iter().any(|(_, d)| *d == dest) {
+                moves.push((from, dest));
+            }
+        }
+        for (from, dest) in &moves {
+            archive::replace_file(from, dest)?;
+        }
+        Ok(moves.into_iter().map(|(_, d)| d).collect())
+    })();
+    let _ = std::fs::remove_dir_all(&staging);
+    let paths: Vec<String> = res?.iter().map(|p| p.to_string_lossy().into_owned()).collect();
     Ok(Outcome {
         executable: paths.first().cloned(),
         paths,
@@ -208,13 +225,22 @@ fn extract_binaries(ctx: &Ctx, kind: ArchiveKind, patterns: &[String], desired: 
 
 /// Pick the main program in an unpacked folder.
 pub fn find_main_executable(dir: &Path, hints: &[String]) -> Option<PathBuf> {
+    let root = dir.canonicalize().ok()?;
     let mut best: Option<(i64, PathBuf)> = None;
     let mut stack = vec![(dir.to_path_buf(), 0usize)];
     while let Some((d, depth)) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {
             let p = e.path();
-            let Ok(md) = e.metadata() else { continue };
+            let Ok(mut md) = e.metadata() else { continue };
+            if md.file_type().is_symlink() {
+                // Links may only lead to files inside the app's own folder.
+                let inside = p.canonicalize().ok().filter(|t| t.starts_with(&root));
+                match inside.and_then(|t| std::fs::metadata(t).ok()) {
+                    Some(m) if m.is_file() => md = m,
+                    _ => continue,
+                }
+            }
             if md.is_dir() {
                 if depth < 3 {
                     stack.push((p, depth + 1));
@@ -257,6 +283,7 @@ pub fn find_main_executable(dir: &Path, hints: &[String]) -> Option<PathBuf> {
 /// Unpack the whole archive into `<apps dir>/<slug>` and add a menu entry.
 fn folder(ctx: &Ctx, kind: ArchiveKind) -> Result<Outcome> {
     let dest = PathBuf::from(&ctx.settings.apps_dir).join(slug(&ctx.app.name));
+    ctx.may_write(&dest)?;
     archive::extract_all(ctx.file, kind, &dest)?;
     let hints = vec![base_name(ctx.app), slug(&ctx.app.name), slug(&ctx.app.name).replace('-', "")];
     let exe = find_main_executable(&dest, &hints);

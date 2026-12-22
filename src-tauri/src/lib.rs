@@ -70,6 +70,14 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|h, _args, _cwd| show_main(h)))
+        // The window only ever shows the app itself.
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry, ()>::new("stay-local")
+                .on_navigation(|_, url| {
+                    url.scheme() == "tauri" || matches!(url.host_str(), Some("tauri.localhost" | "localhost"))
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())

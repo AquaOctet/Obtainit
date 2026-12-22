@@ -208,7 +208,7 @@ pub async fn check_apps(h: AppHandle, ids: Option<Vec<String>>) -> Res<Vec<App>>
 
 #[tauri::command]
 pub async fn install_app(h: AppHandle, id: String, asset: Option<String>) -> Res<App> {
-    blocking(move || ops::install(&h, &id, asset)).await
+    blocking(move || ops::install(&h, &id, asset, false)).await
 }
 
 /// Install every available update (except track-only apps).
@@ -226,7 +226,7 @@ pub async fn update_all(h: AppHandle) -> Res<Vec<String>> {
         };
         let mut failed = vec![];
         for (id, name) in ids {
-            if let Err(e) = ops::install(&h, &id, None) {
+            if let Err(e) = ops::install(&h, &id, None, false) {
                 failed.push(format!("{name}: {e:#}"));
             }
         }

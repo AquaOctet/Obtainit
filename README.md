@@ -83,6 +83,7 @@ This is a maintained fork of [Shantil-K/Obtainit](https://github.com/Shantil-K/O
 - Installs in the background only files with a published checksum (GitHub provides them; GitLab,
   Forgejo and web pages don't, so those updates are announced instead).
 - GitLab and Forgejo tokens go only to the host set next to them. For a self-hosted server, change it.
+- Never overwrites a file or folder it didn't install, and unattended updates can't add new program names.
 - Imports drop commands, file lists and insecure options; reinstall an imported app to manage its files.
 - `settings.json` holds access tokens in plain text, readable only by your user.
 
