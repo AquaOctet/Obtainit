@@ -28,9 +28,24 @@ pub struct Store {
     dir: PathBuf,
 }
 
+/// Limit a file or folder to its owner; settings hold access tokens.
+#[cfg(unix)]
+fn restrict(path: &Path, mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+}
+
+#[cfg(not(unix))]
+fn restrict(_: &Path, _: u32) -> std::io::Result<()> {
+    Ok(())
+}
+
 fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, data).with_context(|| format!("writing {}", tmp.display()))?;
+    let ctx = || format!("writing {}", tmp.display());
+    std::fs::write(&tmp, b"").with_context(ctx)?;
+    restrict(&tmp, 0o600).with_context(ctx)?;
+    std::fs::write(&tmp, data).with_context(ctx)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -50,6 +65,8 @@ impl Store {
     pub fn load() -> Self {
         let dir = config_dir();
         let _ = std::fs::create_dir_all(&dir);
+        let _ = restrict(&dir, 0o700);
+        let _ = restrict(&dir.join("settings.json"), 0o600);
         Store {
             apps: load_json(&dir.join("apps.json")),
             settings: load_json(&dir.join("settings.json")),
@@ -81,5 +98,19 @@ impl Store {
 
     pub fn get_mut(&mut self, id: &str) -> Option<&mut App> {
         self.apps.iter_mut().find(|a| a.id == id)
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn saved_files_are_private() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("settings.json");
+        write_atomic(&p, b"{}").unwrap();
+        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }

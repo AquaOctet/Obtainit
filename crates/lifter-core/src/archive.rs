@@ -129,6 +129,25 @@ fn open_tar(path: &Path, kind: ArchiveKind) -> Result<tar::Archive<Box<dyn Read>
     Ok(tar::Archive::new(r))
 }
 
+/// Is `name` a plain file name? Names come from release pages, archives and
+/// imported settings; joined to a folder unchecked, `../x` or `/x` would
+/// write anywhere.
+pub fn is_safe_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control)
+}
+
+/// `dir/name`, refusing names that would leave `dir`.
+pub fn join_file_name(dir: &Path, name: &str) -> Result<PathBuf> {
+    if !is_safe_file_name(name) {
+        bail!("refusing unsafe file name {name:?}");
+    }
+    Ok(dir.join(name))
+}
+
 fn basename(p: &str) -> Option<&str> {
     p.trim_end_matches('/').rsplit(['/', '\\']).next().filter(|s| !s.is_empty())
 }
@@ -247,7 +266,7 @@ pub fn extract_targets(
             let name = t.rename_to.clone().unwrap_or_else(|| {
                 path.file_stem().and_then(|s| s.to_str()).unwrap_or("file").to_string()
             });
-            let dest = out_dir.join(name);
+            let dest = join_file_name(out_dir, &name)?;
             let f = BufReader::new(File::open(path)?);
             let mut r: Box<dyn Read> = if kind == ArchiveKind::Gz {
                 Box::new(flate2::read::GzDecoder::new(f))
@@ -271,7 +290,7 @@ pub fn extract_targets(
                 }
                 let Some(ti) = claim(base) else { continue };
                 let out_name = targets[ti].rename_to.as_deref().unwrap_or(base);
-                let dest = out_dir.join(out_name);
+                let dest = join_file_name(out_dir, out_name)?;
                 debug!("zip: {name} -> {}", dest.display());
                 let mut e = z.by_index(i)?;
                 write_atomically(&dest, &mut e)?;
@@ -295,7 +314,7 @@ pub fn extract_targets(
                 let Some(base) = basename(&name) else { continue };
                 let Some(ti) = claim(base) else { continue };
                 let out_name = targets[ti].rename_to.as_deref().unwrap_or(base).to_string();
-                let dest = out_dir.join(&out_name);
+                let dest = join_file_name(out_dir, &out_name)?;
                 debug!("tar: {name} -> {}", dest.display());
                 write_atomically(&dest, &mut e)?;
                 written.push(dest);
@@ -442,6 +461,22 @@ mod tests {
         // Again, replacing the old copy.
         extract_all(a.path(), ArchiveKind::TarGz, &dest).unwrap();
         assert!(dest.join("README").exists());
+    }
+
+    #[test]
+    fn names_cannot_leave_the_folder() {
+        for bad in ["", ".", "..", "../x", "/etc/x", "a/b", "a\\b", "C:x", "a\nb"] {
+            assert!(join_file_name(Path::new("/d"), bad).is_err(), "{bad:?}");
+        }
+        for ok in ["rg", "My App.AppImage", ".hidden", "a..b"] {
+            assert!(join_file_name(Path::new("/d"), ok).is_ok(), "{ok:?}");
+        }
+        let a = tar_gz(&[("app/rg", b"bin")]);
+        let out = tempfile::tempdir().unwrap();
+        let bin = out.path().join("bin");
+        let t = build_targets(&["rg".into()], Some("../escaped")).unwrap();
+        assert!(extract_targets(a.path(), ArchiveKind::TarGz, &t, &bin).is_err());
+        assert!(!out.path().join("escaped").exists());
     }
 
     #[test]

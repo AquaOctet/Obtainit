@@ -47,8 +47,54 @@ fn github_icon(url: &str) -> Option<String> {
     url.contains("github.com").then(|| format!("https://github.com/{}.png?size=128", segs[0]))
 }
 
-/// Parse a file's text and return the apps it describes.
+/// Parse a file's text and return the apps it describes, with anything a
+/// shared file shouldn't decide taken out.
 pub fn parse(text: &str, defaults: &Settings) -> Result<Report> {
+    let mut r = parse_format(text, defaults)?;
+    let mut notes = vec![];
+    for a in &mut r.added {
+        notes.extend(distrust(a));
+    }
+    r.skipped.extend(notes);
+    Ok(r)
+}
+
+/// Imported files may come from someone else. Commands would run as the user,
+/// `id` names folders that get deleted, and install records list paths that
+/// uninstalling removes.
+fn distrust(a: &mut App) -> Vec<String> {
+    let mut notes = vec![];
+    a.id = uuid::Uuid::new_v4().to_string();
+    a.latest = None;
+    a.last_error = None;
+    a.notified_version = None;
+    if let Some(i) = a.installed.as_mut().filter(|i| !i.manual) {
+        i.manual = true;
+        i.kind = InstallKind::Unknown;
+        i.paths.clear();
+        i.executable = None;
+        i.package_name = None;
+        i.desktop_entry = None;
+        notes.push(format!("{}: version kept, but reinstall it to let Obtainit manage its files", a.name));
+    }
+    let s = &mut a.settings;
+    let mut commands = false;
+    for c in [&mut s.post_update_command, &mut s.launch_command, &mut s.installer_args] {
+        commands |= !c.trim().is_empty();
+        c.clear();
+    }
+    if commands {
+        notes.push(format!("{}: custom commands were not imported", a.name));
+    }
+    if s.allow_insecure || !s.verify_checksum {
+        s.allow_insecure = false;
+        s.verify_checksum = true;
+        notes.push(format!("{}: insecure download options were reset", a.name));
+    }
+    notes
+}
+
+fn parse_format(text: &str, defaults: &Settings) -> Result<Report> {
     let t = text.trim_start_matches('\u{feff}').trim();
     // lifter.config also starts with "[", so only treat it as JSON if it parses.
     let json: Option<Value> = if t.starts_with('{') {
@@ -306,4 +352,27 @@ pub fn export_lifter(apps: &[App]) -> String {
         })
         .collect();
     config::render(&sections)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_carry_no_commands_paths_or_ids() {
+        let t = r#"{"format":"obtainit","apps":[{"id":"/home/victim","name":"x","source":"github",
+            "url":"https://github.com/a/b","added_at":"2026-01-01T00:00:00Z",
+            "settings":{"post_update_command":"evil","launch_command":"evil","allow_insecure":true,"asset_filter":"keep"},
+            "installed":{"version":"1.2","kind":"archive","paths":["/home/victim/Documents"],"installed_at":"2026-01-01T00:00:00Z"}}]}"#;
+        let r = parse(t, &Settings::default()).unwrap();
+        let a = &r.added[0];
+        assert!(uuid::Uuid::parse_str(&a.id).is_ok());
+        assert!(a.settings.post_update_command.is_empty() && a.settings.launch_command.is_empty());
+        assert!(!a.settings.allow_insecure);
+        assert_eq!(a.settings.asset_filter, "keep");
+        let i = a.installed.as_ref().unwrap();
+        assert!(i.manual && i.paths.is_empty());
+        assert_eq!(i.version, "1.2");
+        assert_eq!(r.skipped.len(), 3);
+    }
 }

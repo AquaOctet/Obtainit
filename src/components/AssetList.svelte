@@ -37,7 +37,7 @@
       <div class="info">
         <div class="name ellipsis selectable" title={a.name}>{a.name}</div>
         <div class="meta muted">
-          {KIND_LABEL[a.kind]}{a.size ? ` · ${bytes(a.size)}` : ""}{a.sha256 ? " · SHA-256" : ""}
+          {KIND_LABEL[a.kind]}{a.size ? ` · ${bytes(a.size)}` : ""}{a.sha256 ? " · SHA-256" : " · no checksum"}
           {#if installedName === a.name} · <b>installed</b>{/if}
           {#if !a.compatible} · not for this system{/if}
         </div>

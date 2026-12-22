@@ -55,8 +55,10 @@ impl RequestOptions {
 
 /// Like lifter's `http_agent`: every status comes back as `Ok(Response)` so
 /// the retry loop can look at error bodies.
-pub fn agent() -> ureq::Agent {
+pub fn agent(allow_insecure: bool) -> ureq::Agent {
     ureq::Agent::config_builder()
+        // Also applies to redirects, so https can't be downgraded midway.
+        .https_only(!allow_insecure)
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(60)))
@@ -90,7 +92,7 @@ pub fn get(url: &str, opts: &RequestOptions) -> Result<Response> {
     let mut attempt = 0;
     loop {
         attempt += 1;
-        let mut req = agent().get(url);
+        let mut req = agent(opts.allow_insecure).get(url);
         for (k, v) in &opts.headers {
             req = req.header(k.as_str(), v.as_str());
         }
@@ -211,4 +213,42 @@ pub fn sha256_file(path: &Path) -> Result<String> {
     let mut hasher = Sha256::new();
     std::io::copy(&mut f, &mut hasher)?;
     Ok(hex(&hasher.finalize()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agent_refuses_http_unless_allowed() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", l.local_addr().unwrap());
+        let e = agent(false).get(&url).call().unwrap_err();
+        assert!(matches!(e, ureq::Error::RequireHttpsOnly(_)), "{e}");
+    }
+
+    /// GitLab and Forgejo tokens go in `Authorization` because that is the
+    /// header dropped when a server redirects somewhere else.
+    #[test]
+    fn redirects_drop_authorization() {
+        let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let second = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", first.local_addr().unwrap());
+        let next = second.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut s, _) = first.accept().unwrap();
+            let _ = s.read(&mut [0; 4096]);
+            write!(s, "HTTP/1.1 302 Found\r\nLocation: http://{next}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        });
+        let seen = std::thread::spawn(move || {
+            let (mut s, _) = second.accept().unwrap();
+            let mut buf = [0; 4096];
+            let n = s.read(&mut buf).unwrap();
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let opts = RequestOptions { allow_insecure: true, ..Default::default() }.header("Authorization", "Bearer SECRET");
+        get(&url, &opts).unwrap();
+        assert!(!seen.join().unwrap().contains("SECRET"));
+    }
 }

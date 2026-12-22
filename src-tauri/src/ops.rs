@@ -178,7 +178,7 @@ pub fn install(h: &AppHandle, id: &str, asset_name: Option<String>) -> Result<Ap
     let res = (|| -> Result<Installed> {
         let dir = store::downloads_dir().join(&app.id);
         std::fs::create_dir_all(&dir)?;
-        let file = dir.join(&asset.name);
+        let file = lifter_core::archive::join_file_name(&dir, &asset.name)?;
         let opts = crate::sources::request_opts(&app, &settings);
         let opts = lifter_core::http::RequestOptions {
             headers: vec![("User-Agent".into(), lifter_core::http::BROWSER_UA.into())],
@@ -200,6 +200,8 @@ pub fn install(h: &AppHandle, id: &str, asset_name: Option<String>) -> Result<Ap
                     bail!("checksum mismatch for {} (expected {expected}, got {})", asset.name, dl.sha256);
                 }
                 log::info!("[{}] sha256 verified", app.name);
+            } else {
+                log::warn!("[{}] {} has no published checksum; relying on HTTPS only", app.name, asset.name);
             }
         }
         progress(h, id, "installing", 0, None, None);
@@ -257,7 +259,8 @@ pub fn uninstall(h: &AppHandle, id: &str) -> Result<App> {
     modify(h, id, |a| a.installed = None)
 }
 
-/// Apps with an update that the background job may install by itself.
+/// Apps with an update that the background job may install by itself. Only
+/// files with a published checksum are installed unattended.
 pub fn auto_updatable(a: &App) -> bool {
     let Some(inst) = &a.installed else { return false };
     a.has_update()
@@ -265,4 +268,8 @@ pub fn auto_updatable(a: &App) -> bool {
         && !a.settings.exempt_from_background
         && !inst.manual
         && !inst.kind.needs_privileges()
+        && a.settings.verify_checksum
+        && a.latest.as_ref().is_some_and(|l| {
+            l.assets.iter().any(|x| Some(&x.name) == l.selected.as_ref() && x.sha256.is_some() && !x.kind.needs_privileges())
+        })
 }

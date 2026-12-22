@@ -4,12 +4,12 @@ use anyhow::{Context, Result};
 use lifter_core::http::{self, RequestOptions};
 use serde_json::Value;
 
-use super::{parse_time, split_repo, Meta};
+use super::{parse_time, split_repo, token_applies, Meta};
 use crate::model::{App, RawAsset, Release, Settings};
 
-fn opts(s: &Settings) -> RequestOptions {
+fn opts(s: &Settings, origin: &str) -> RequestOptions {
     let o = RequestOptions::default();
-    if s.forgejo_token.trim().is_empty() {
+    if s.forgejo_token.trim().is_empty() || !token_applies(origin, &s.forgejo_host) {
         o
     } else {
         o.header("Authorization", format!("token {}", s.forgejo_token.trim()))
@@ -19,7 +19,7 @@ fn opts(s: &Settings) -> RequestOptions {
 pub fn metadata(url: &str, s: &Settings) -> Result<Meta> {
     let (origin, segs) = split_repo(url, 2)?;
     let repo = format!("{}/{}", segs[0], segs[1]);
-    let v = http::get_json(&format!("{origin}/api/v1/repos/{repo}"), &opts(s))
+    let v = http::get_json(&format!("{origin}/api/v1/repos/{repo}"), &opts(s, &origin))
         .with_context(|| format!("looking up repository {repo}"))?;
     let avatar = v["avatar_url"]
         .as_str()
@@ -38,7 +38,7 @@ pub fn metadata(url: &str, s: &Settings) -> Result<Meta> {
 pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
     let (origin, segs) = split_repo(&app.url, 2)?;
     let repo = format!("{}/{}", segs[0], segs[1]);
-    let list = http::get_json(&format!("{origin}/api/v1/repos/{repo}/releases?limit=50"), &opts(s))?;
+    let list = http::get_json(&format!("{origin}/api/v1/repos/{repo}/releases?limit=50"), &opts(s, &origin))?;
     Ok(list
         .as_array()
         .map(|a| {

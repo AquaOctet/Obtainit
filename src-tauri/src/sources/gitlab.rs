@@ -2,15 +2,16 @@ use anyhow::{Context, Result};
 use lifter_core::http::{self, RequestOptions};
 use serde_json::Value;
 
-use super::{parse_time, split_repo, Meta};
+use super::{parse_time, split_repo, token_applies, Meta};
 use crate::model::{App, RawAsset, Release, Settings};
 
-fn opts(s: &Settings) -> RequestOptions {
+fn opts(s: &Settings, origin: &str) -> RequestOptions {
     let o = RequestOptions::default();
-    if s.gitlab_token.trim().is_empty() {
+    if s.gitlab_token.trim().is_empty() || !token_applies(origin, &s.gitlab_host) {
         o
     } else {
-        o.header("PRIVATE-TOKEN", s.gitlab_token.trim())
+        // Not PRIVATE-TOKEN: that header survives cross-host redirects.
+        o.header("Authorization", format!("Bearer {}", s.gitlab_token.trim()))
     }
 }
 
@@ -24,7 +25,7 @@ fn project_of(url: &str) -> Result<(String, String, String)> {
 
 pub fn metadata(url: &str, s: &Settings) -> Result<Meta> {
     let (origin, enc, path) = project_of(url)?;
-    let v = http::get_json(&format!("{origin}/api/v4/projects/{enc}"), &opts(s))
+    let v = http::get_json(&format!("{origin}/api/v4/projects/{enc}"), &opts(s, &origin))
         .with_context(|| format!("looking up GitLab project {path}"))?;
     Ok(Meta {
         name: v["name"].as_str().unwrap_or_default().to_string(),
@@ -42,7 +43,7 @@ pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
     let (origin, enc, path) = project_of(&app.url)?;
     let list = http::get_json(
         &format!("{origin}/api/v4/projects/{enc}/releases?per_page=100"),
-        &opts(s),
+        &opts(s, &origin),
     )?;
     let out = list
         .as_array()

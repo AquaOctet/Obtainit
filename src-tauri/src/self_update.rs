@@ -16,7 +16,7 @@ use crate::model::{AppSettings, Asset, InstallKind, SourceKind};
 use crate::ops::{progress, state};
 use crate::{resolve, store, system};
 
-pub const REPO_URL: &str = "https://github.com/Shantil-K/Obtainit";
+pub const REPO_URL: &str = "https://github.com/AquaOctet/Obtainit";
 const PROGRESS_ID: &str = "obtainit-self";
 
 /// How this copy of Obtainit was installed.
@@ -193,13 +193,14 @@ pub fn apply(h: &AppHandle) -> Result<()> {
         bail!("Obtainit is already up to date");
     }
     let asset = st.asset.clone().context("this release has no file for your system")?;
+    let expected = asset.sha256.clone().context("this release has no published checksum; update aborted")?;
     if !st.can_install {
         bail!("this copy of Obtainit can't update itself ({:?} install); download the new version from the releases page", st.method);
     }
 
     let dir = store::downloads_dir().join("obtainit-self");
     std::fs::create_dir_all(&dir)?;
-    let file = dir.join(&asset.name);
+    let file = lifter_core::archive::join_file_name(&dir, &asset.name)?;
     let mut last = 0u64;
     let dl = lifter_core::http::download_to(
         &asset.url,
@@ -212,15 +213,11 @@ pub fn apply(h: &AppHandle) -> Result<()> {
             }
         },
     )?;
-    if let Some(expected) = &asset.sha256 {
-        if !expected.eq_ignore_ascii_case(&dl.sha256) {
-            let _ = std::fs::remove_file(&file);
-            bail!("checksum mismatch for {} — update aborted", asset.name);
-        }
-        log::info!("self-update: sha256 verified");
-    } else {
-        log::warn!("self-update: release has no published checksum; relying on HTTPS only");
+    if !expected.eq_ignore_ascii_case(&dl.sha256) {
+        let _ = std::fs::remove_file(&file);
+        bail!("checksum mismatch for {} — update aborted", asset.name);
     }
+    log::info!("self-update: sha256 verified");
     progress(h, PROGRESS_ID, "installing", 0, None, None);
 
     // Come back the way we were: hidden in the tray, or with a window.

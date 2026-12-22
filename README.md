@@ -55,7 +55,7 @@ soon as they're published.
   with a live preview of the whole app and contrast warnings; or duplicate a template and tweak it
 
 **Updates itself**
-- Checks github.com/Shantil-K/Obtainit releases on startup and on the app schedule
+- Checks github.com/AquaOctet/Obtainit releases on startup and on the app schedule
 - Detects how it was installed (AppImage, .deb, .rpm, Windows setup, MSI), downloads the matching
   prebuilt file, verifies its SHA-256, installs it and restarts (optionally fully automatic)
 
@@ -74,13 +74,27 @@ src-tauri/src/
 src/                  Svelte 5 + Material 3 UI
 ```
 
+## Security
+
+This is a maintained fork of [Shantil-K/Obtainit](https://github.com/Shantil-K/Obtainit). Differences:
+
+- Updates itself only from this fork, and only when the release file has a SHA-256 digest.
+- Installs in the background only files with a published checksum (GitHub provides them; GitLab,
+  Forgejo and web pages don't, so those updates are announced instead).
+- GitLab and Forgejo tokens go only to the host set next to them. For a self-hosted server, change it.
+- Imports drop commands, file lists and insecure options; reinstall an imported app to manage its files.
+- `settings.json` holds access tokens in plain text, readable only by your user.
+
+A checksum proves the download matches the release, not that the release is trustworthy: apps run
+with your permissions, and system packages install as root. Only add projects you trust.
+
 ## Building
 
 Requirements: Rust (stable), Node 20+, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/)
 (on Debian/Ubuntu: `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`).
 
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run tauri dev        # run with hot reload
 npm run tauri build      # Linux: .deb, .rpm, .AppImage   Windows: NSIS .exe, .msi
 ```
@@ -109,9 +123,8 @@ Linux and Windows installers and publishes the GitHub release, and installed cop
 Upstream lifter is watched daily by `.github/workflows/lifter-upstream.yml`. When cjrh/lifter publishes
 a release newer than the one in `crates/lifter-core/UPSTREAM`, it opens a pull request listing the
 changed engine files and commits. lifter-core is lifter's engine restructured as a library, so
-upstream changes are ported by hand on that branch. Merging the PR runs
-`.github/workflows/auto-release.yml`, which bumps the version and publishes a new release —
-and every installed Obtainit picks it up on its next check.
+upstream changes are ported by hand on that branch. Merging the PR releases nothing: when you are
+ready, start the **Release** workflow (`auto-release.yml`) by hand to bump the version and publish.
 
 One-time repository setting for the bot PRs: *Settings → Actions → General → Workflow permissions →
 "Allow GitHub Actions to create and approve pull requests"*.

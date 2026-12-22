@@ -38,6 +38,8 @@ pub fn slug(name: &str) -> String {
         .map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c.to_ascii_lowercase() } else { '-' })
         .collect();
     let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
+    // No leading dots: ".." would point at the parent folder.
+    let s = s.trim_start_matches(['.', '-']).to_string();
     if s.is_empty() { "app".into() } else { s }
 }
 
@@ -229,4 +231,16 @@ pub fn package_version_of(app: &App, inst: &Installed) -> Option<String> {
 /// Add the bin folder to the user's PATH (Windows).
 pub fn add_to_path(dir: &str) -> Result<()> {
     windows::add_to_user_path(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slug_never_points_at_a_parent_folder() {
+        assert_eq!(slug("My App"), "my-app");
+        assert_eq!(slug(".."), "app");
+        assert_eq!(slug("../../x"), "x");
+    }
 }

@@ -32,7 +32,7 @@ pub fn binary(ctx: &Ctx) -> Result<Outcome> {
         format!("{b}{ext}")
     };
     let name = format!("{name}{}", exe_suffix(&name));
-    let dest = bin.join(&name);
+    let dest = archive::join_file_name(&bin, &name)?;
     let tmp = bin.join(format!(".{name}.obtainit-tmp"));
     std::fs::copy(ctx.file, &tmp).with_context(|| format!("copying to {}", tmp.display()))?;
     archive::replace_file(&tmp, &dest)?;
