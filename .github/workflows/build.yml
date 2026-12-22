@@ -1,41 +1,37 @@
 name: Build
 
-# Pushes and PRs build and test. Version tags (v1.2.3) also publish a GitHub
-# release, which installed copies of Obtainit update themselves from. Only the
-# release job can write to the repository, and it runs no project code.
+# Pushes and PRs build and test. A version tag (v1.2.3) also drafts a GitHub
+# release; installed copies see it only once a person publishes the draft.
+# Only the release job can write to the repository, and it runs no project code.
 on:
   push:
     branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      tag:
-        description: Tag to build and release
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-          - os: windows-latest
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
           persist-credentials: false
 
+      - name: Check that the tag matches the version and is on main
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          [ "$TAG" = "v$version" ] || { echo "::error::tag $TAG but version $version"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+
       - name: Linux dependencies
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
@@ -56,30 +52,38 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: obtainit-${{ runner.os }}
+          name: obtainit-linux
           if-no-files-found: error
           path: |
             target/release/bundle/**/*.deb
             target/release/bundle/**/*.rpm
             target/release/bundle/**/*.AppImage
-            target/release/bundle/**/*.msi
-            target/release/bundle/**/*-setup.exe
 
   release:
     needs: build
-    if: inputs.tag || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: obtainit-linux
           path: artifacts
-      - name: Publish the release
+      # Lets anyone check a file came from this workflow: gh attestation verify
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            artifacts/**/*.deb
+            artifacts/**/*.rpm
+            artifacts/**/*.AppImage
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           mapfile -d '' files < <(find artifacts -type f -print0)
-          gh release create "$TAG" --verify-tag --title "Obtainit $TAG" --generate-notes "${files[@]}"
+          gh release create "$TAG" --draft --verify-tag --title "Obtainit $TAG" --generate-notes "${files[@]}"

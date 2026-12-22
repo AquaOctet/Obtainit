@@ -42,8 +42,8 @@ fn install_from(url: &str, source: SourceKind, mut s: AppSettings, dir: &Path) -
         assert_eq!(sha, &dl.sha256, "checksum");
         println!("  sha256 verified");
     }
-    let ctx = install::Ctx { app: &app, asset, file: &file, settings: &global, icon: None };
-    let inst = install::install(&ctx, None).expect("install");
+    let ctx = install::Ctx { app: &app, asset, file: &file, settings: &global, icon: None, previous: None, unattended: false };
+    let inst = install::install(&ctx).expect("install");
     println!("  installed as {:?}: {:?} exe={:?}", inst.kind, inst.paths, inst.executable);
     inst
 }

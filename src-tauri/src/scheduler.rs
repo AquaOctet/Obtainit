@@ -71,7 +71,7 @@ pub fn run_once(h: &AppHandle) {
     let mut updated = vec![];
     let mut failed = vec![];
     for (id, name) in auto {
-        match ops::install(h, &id, None) {
+        match ops::install(h, &id, None, true) {
             Ok(a) => updated.push(format!(
                 "{} {}",
                 a.name,

@@ -162,6 +162,11 @@ fn version_of(r: &Release, s: &AppSettings) -> Option<String> {
     version::extract(&raw, &s.version_extraction_regex, &s.match_group)
 }
 
+/// Capped, because date arithmetic panics on absurd (imported) values.
+fn min_age(days: u32) -> Duration {
+    Duration::days(days.min(3650) as i64)
+}
+
 /// Fetch and resolve the latest installable release for `app`.
 pub fn resolve(app: &App, global: &Settings) -> Result<Latest> {
     let s = &app.settings;
@@ -195,7 +200,7 @@ pub fn resolve(app: &App, global: &Settings) -> Result<Latest> {
     // Minimum age: skip releases that are too fresh.
     let mut held_back = None;
     if s.min_update_age_days > 0 {
-        let cutoff = Utc::now() - Duration::days(s.min_update_age_days as i64);
+        let cutoff = Utc::now() - min_age(s.min_update_age_days);
         let before = list.len();
         let first = list.first().map(|r| r.tag.clone());
         list.retain(|r| release_date(r, s).is_none_or(|d| d <= cutoff));
@@ -250,6 +255,11 @@ pub fn resolve(app: &App, global: &Settings) -> Result<Latest> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn huge_minimum_age_does_not_panic() {
+        assert!(Utc::now() - min_age(u32::MAX) < Utc::now());
+    }
 
     #[test]
     fn kinds() {

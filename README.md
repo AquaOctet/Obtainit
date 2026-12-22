@@ -1,6 +1,7 @@
 # Obtainit
 
 An [Obtainium](https://github.com/ImranR98/Obtainium)-style updater for **Linux and Windows** desktops.
+This fork is tested and released for **Linux only**; the Windows code is inherited and untested.
 Track apps on GitHub, GitLab, Codeberg/Forgejo or any download page, and install new releases as
 soon as they're published.
 
@@ -82,6 +83,7 @@ This is a maintained fork of [Shantil-K/Obtainit](https://github.com/Shantil-K/O
 - Installs in the background only files with a published checksum (GitHub provides them; GitLab,
   Forgejo and web pages don't, so those updates are announced instead).
 - GitLab and Forgejo tokens go only to the host set next to them. For a self-hosted server, change it.
+- Never overwrites a file or folder it didn't install, and unattended updates can't add new program names.
 - Imports drop commands, file lists and insecure options; reinstall an imported app to manage its files.
 - `settings.json` holds access tokens in plain text, readable only by your user.
 
@@ -99,7 +101,7 @@ npm run tauri dev        # run with hot reload
 npm run tauri build      # Linux: .deb, .rpm, .AppImage   Windows: NSIS .exe, .msi
 ```
 
-Windows installers must be built on Windows (or by the GitHub Actions workflow in `.github/workflows`).
+Windows installers must be built on Windows.
 
 Tests:
 
@@ -114,17 +116,19 @@ UI preview in a normal browser with a fake backend: `VITE_MOCK=1 npx vite`, then
 ## Releases and lifter updates
 
 ```bash
-scripts/release.sh patch     # or minor / major / 1.2.3
+scripts/release.sh prepare patch   # or minor / major / 1.2.3; then open and merge a pull request
+scripts/release.sh tag             # tags merged main
 ```
 
-This bumps the version, tags `vX.Y.Z` and pushes. `.github/workflows/build.yml` then builds the
-Linux and Windows installers and publishes the GitHub release, and installed copies update themselves.
+The tag makes `.github/workflows/build.yml` build the Linux packages and draft a GitHub release. Test
+the files, then publish the draft: installed copies offer it as an update from then on. Check that a
+file was built here with `gh attestation verify <file> --repo AquaOctet/Obtainit`.
 
 Upstream lifter is watched daily by `.github/workflows/lifter-upstream.yml`. When cjrh/lifter publishes
 a release newer than the one in `crates/lifter-core/UPSTREAM`, it opens a pull request listing the
 changed engine files and commits. lifter-core is lifter's engine restructured as a library, so
 upstream changes are ported by hand on that branch. Merging the PR releases nothing: when you are
-ready, start the **Release** workflow (`auto-release.yml`) by hand to bump the version and publish.
+ready, cut a release as above.
 
 One-time repository setting for the bot PRs: *Settings → Actions → General → Workflow permissions →
 "Allow GitHub Actions to create and approve pull requests"*.

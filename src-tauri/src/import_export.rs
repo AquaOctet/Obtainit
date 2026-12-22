@@ -68,14 +68,18 @@ fn distrust(a: &mut App) -> Vec<String> {
     a.latest = None;
     a.last_error = None;
     a.notified_version = None;
-    if let Some(i) = a.installed.as_mut().filter(|i| !i.manual) {
+    // Cleared even when the file already says `manual`.
+    if let Some(i) = a.installed.as_mut() {
+        let managed = !i.manual;
         i.manual = true;
         i.kind = InstallKind::Unknown;
         i.paths.clear();
         i.executable = None;
         i.package_name = None;
         i.desktop_entry = None;
-        notes.push(format!("{}: version kept, but reinstall it to let Obtainit manage its files", a.name));
+        if managed {
+            notes.push(format!("{}: version kept, but reinstall it to let Obtainit manage its files", a.name));
+        }
     }
     let s = &mut a.settings;
     let mut commands = false;
@@ -374,5 +378,15 @@ mod tests {
         assert!(i.manual && i.paths.is_empty());
         assert_eq!(i.version, "1.2");
         assert_eq!(r.skipped.len(), 3);
+    }
+
+    #[test]
+    fn a_manual_record_is_cleared_too() {
+        let t = r#"{"format":"obtainit","apps":[{"id":"x","name":"x","source":"github","url":"https://github.com/a/b",
+            "added_at":"2026-01-01T00:00:00Z","installed":{"version":"1","kind":"binary","manual":true,"paths":["/p"],
+            "executable":"/e","package_name":"n","desktop_entry":"/d","installed_at":"2026-01-01T00:00:00Z"}}]}"#;
+        let r = parse(t, &Settings::default()).unwrap();
+        let i = r.added[0].installed.as_ref().unwrap();
+        assert!(i.paths.is_empty() && i.executable.is_none() && i.package_name.is_none() && i.desktop_entry.is_none());
     }
 }

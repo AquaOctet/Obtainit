@@ -75,7 +75,10 @@ pub fn method() -> Method {
         }
         return Method::Portable;
     }
-    if std::env::var_os("APPIMAGE").is_some() {
+    // Programs started from another AppImage inherit its variables, so check
+    // that we really run from inside this one.
+    let mounted = std::env::var_os("APPDIR").is_some_and(|d| !d.is_empty() && exe().starts_with(d));
+    if mounted && std::env::var_os("APPIMAGE").is_some() {
         return Method::AppImage;
     }
     let path = exe().to_string_lossy().into_owned();
