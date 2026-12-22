@@ -122,6 +122,7 @@ pub fn rank_assets(release: &Release, app: &AppSettings, global: &Settings) -> R
                 Asset {
                     name: a.name.clone(),
                     url: a.url.clone(),
+                    api_url: a.api_url.clone(),
                     size: a.size,
                     sha256: a.sha256.clone(),
                     updated_at: a.updated_at,

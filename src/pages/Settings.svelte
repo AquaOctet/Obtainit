@@ -291,6 +291,7 @@
   <div class="card">
     <p class="muted small-p">
       Without a token GitHub allows 60 checks an hour. A token with no extra permissions raises that to 5,000.
+      For private repositories, the token needs read access to their contents.
       <button class="link" onclick={() => openUrl("https://github.com/settings/tokens/new?description=Obtainit")}>Create a GitHub token</button>
     </p>
     <md-outlined-text-field label="GitHub token" type={showTokens ? "text" : "password"} value={s.github_token}

@@ -184,9 +184,11 @@ pub fn install(h: &AppHandle, id: &str, asset_name: Option<String>, unattended: 
             headers: vec![("User-Agent".into(), lifter_core::http::BROWSER_UA.into())],
             ..opts
         };
-        log::info!("[{}] downloading {}", app.name, asset.url);
+        let (url, opts) = crate::sources::github::private_download(&app, &asset, &settings)
+            .unwrap_or_else(|| (asset.url.clone(), opts));
+        log::info!("[{}] downloading {url}", app.name);
         let mut last = 0u64;
-        let dl = lifter_core::http::download_to(&asset.url, &opts, &file, &mut |r, t| {
+        let dl = lifter_core::http::download_to(&url, &opts, &file, &mut |r, t| {
             if r == 0 || r - last >= 256 * 1024 || t == Some(r) {
                 last = r;
                 progress(h, id, "downloading", r, t.or(Some(asset.size).filter(|s| *s > 0)), None);

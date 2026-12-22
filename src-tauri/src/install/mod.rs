@@ -316,7 +316,7 @@ mod tests {
 
         fn install(&self, name: &str, file: &Path, previous: Option<&Installed>, unattended: bool) -> Result<Installed> {
             let kind = crate::resolve::detect_kind(name, &self.app.settings);
-            let asset = Asset { name: name.into(), url: String::new(), size: 0, sha256: None, updated_at: None, kind, score: 1, compatible: true };
+            let asset = Asset { name: name.into(), url: String::new(), api_url: None, size: 0, sha256: None, updated_at: None, kind, score: 1, compatible: true };
             install(&Ctx { app: &self.app, asset: &asset, file, settings: &self.settings, icon: None, previous, unattended })
         }
 
