@@ -18,6 +18,8 @@ use crate::{resolve, store, system};
 
 pub const REPO_URL: &str = "https://github.com/AquaOctet/Obtainit";
 const PROGRESS_ID: &str = "obtainit-self";
+/// Only files named like this are Obtainit itself.
+const ASSET_FILTER: &str = "^Obtainit[_-]";
 
 /// How this copy of Obtainit was installed.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -117,6 +119,7 @@ pub fn check(h: &AppHandle) -> Status {
             .and_then(|v| v.as_str().map(String::from))
             .unwrap_or_else(|| "auto".into()),
         exe_mode: "installer".into(),
+        asset_filter: ASSET_FILTER.into(),
         ..Default::default()
     };
     let app = new_app(REPO_URL, SourceKind::Github, "Obtainit", settings);
@@ -286,4 +289,22 @@ pub fn apply(h: &AppHandle) -> Result<()> {
     log::info!("self-update: installed {}, restarting", st.latest.unwrap_or_default());
     h.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{RawAsset, Release};
+
+    #[test]
+    fn build_tools_are_never_taken_for_obtainit() {
+        let asset = |n: &str| RawAsset { name: n.into(), ..Default::default() };
+        let release = Release {
+            assets: vec![asset("linuxdeploy-07333c6-x86_64.AppImage"), asset("Obtainit_0.2.0_amd64.AppImage")],
+            ..Default::default()
+        };
+        let s = AppSettings { install_kind: "appimage".into(), asset_filter: ASSET_FILTER.into(), ..Default::default() };
+        let ranked = resolve::rank_assets(&release, &s, &Default::default()).unwrap();
+        assert!(ranked[0].compatible && ranked[0].name.starts_with("Obtainit"), "picked {}", ranked[0].name);
+    }
 }
