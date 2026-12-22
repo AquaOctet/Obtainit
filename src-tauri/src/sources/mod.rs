@@ -3,6 +3,7 @@
 
 mod forgejo;
 mod generic;
+pub mod gh_cli;
 pub mod github;
 mod gitlab;
 

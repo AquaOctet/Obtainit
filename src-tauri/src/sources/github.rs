@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Error, Result};
 use lifter_core::http::{self, RequestOptions};
 use serde_json::Value;
 
@@ -8,6 +8,12 @@ use crate::model::{App, Asset, RawAsset, Release, Settings, SourceKind};
 const API: &str = "https://api.github.com/";
 
 fn token(s: &Settings) -> String {
+    if s.github_cli {
+        // Falls back to a saved token; gh_cli logs why.
+        if let Ok(t) = super::gh_cli::token() {
+            return t;
+        }
+    }
     if s.github_token.trim().is_empty() {
         std::env::var("GITHUB_TOKEN").unwrap_or_default()
     } else {
@@ -41,17 +47,45 @@ pub fn repo_of(url: &str) -> Result<String> {
     Ok(format!("{}/{}", segs[0], segs[1].trim_end_matches(".git")))
 }
 
+/// GitHub answers 404 for private repositories a token can't see, without a
+/// reason. The owner's page often has one, e.g. an organization's token rules.
+fn explain(e: Error, repo: &str, s: &Settings) -> Error {
+    if !e.to_string().contains("status 404") {
+        return e.context(format!("looking up GitHub repository {repo}"));
+    }
+    if token(s).is_empty() {
+        return anyhow!("{repo} wasn't found on GitHub. If it is private, sign in under Settings → Access tokens");
+    }
+    let owner = repo.split('/').next().unwrap_or_default();
+    match refusal(&format!("{API}orgs/{owner}"), s) {
+        Some(why) => anyhow!("{repo} wasn't found on GitHub. GitHub says: {why}"),
+        None => anyhow!("{repo} wasn't found on GitHub. If it is private, your GitHub login or token doesn't have access to it"),
+    }
+}
+
+/// GitHub's message if it refuses this request outright.
+fn refusal(url: &str, s: &Settings) -> Option<String> {
+    let mut req = http::agent(false, http::TEXT_TIMEOUT).get(url);
+    for (k, v) in &opts(s).headers {
+        req = req.header(k.as_str(), v.as_str());
+    }
+    let mut resp = req.call().ok()?;
+    if resp.status().as_u16() != 403 {
+        return None;
+    }
+    refusal_text(&resp.body_mut().read_to_string().ok()?)
+}
+
+fn refusal_text(body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let m = v["message"].as_str()?.trim();
+    (!m.is_empty()).then(|| m.chars().take(400).collect())
+}
+
 pub fn metadata(url: &str, s: &Settings) -> Result<Meta> {
     let repo = repo_of(url)?;
     let v = http::get_json(&format!("https://api.github.com/repos/{repo}"), &opts(s))
-        .map_err(|e| {
-            // GitHub doesn't say whether a repository is missing or private.
-            if e.to_string().contains("status 404") {
-                anyhow!("{repo} wasn't found on GitHub. If it is private, add a token that can read it in Settings → Access tokens")
-            } else {
-                e.context(format!("looking up GitHub repository {repo}"))
-            }
-        })?;
+        .map_err(|e| explain(e, &repo, s))?;
     let full = v["full_name"].as_str().unwrap_or(&repo).to_string();
     Ok(Meta {
         name: v["name"].as_str().unwrap_or_default().to_string(),
@@ -99,7 +133,8 @@ pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
     let list = http::get_json(
         &format!("https://api.github.com/repos/{repo}/releases?per_page=100"),
         &o,
-    )?;
+    )
+    .map_err(|e| explain(e, &repo, s))?;
     let mut out: Vec<Release> = list
         .as_array()
         .map(|a| {
@@ -127,6 +162,15 @@ mod tests {
     use crate::import_export::new_app;
 
     #[test]
+    fn shows_githubs_reason() {
+        let body = r#"{"message":"The 'x' organization forbids access","status":"403"}"#;
+        assert_eq!(refusal_text(body).unwrap(), "The 'x' organization forbids access");
+        assert!(refusal_text("<html>").is_none() && refusal_text(r#"{"message":""}"#).is_none());
+        let other = explain(anyhow!("fetching u: status 500: x"), "a/b", &Settings::default());
+        assert!(format!("{other:#}").contains("status 500"));
+    }
+
+    #[test]
     fn token_goes_only_to_the_github_api() {
         let app = |k| new_app("https://github.com/a/b", k, "b", Default::default());
         let asset = |u: &str| -> Asset {
@@ -143,5 +187,22 @@ mod tests {
             assert!(private_download(&app(SourceKind::Github), &asset(bad), &s).is_none(), "{bad}");
         }
         assert!(private_download(&app(SourceKind::Gitlab), &good, &s).is_none());
+    }
+
+    /// OBTAINIT_PRIVATE_REPO=https://github.com/owner/repo, readable by `gh`.
+    #[test]
+    #[ignore = "needs a gh login and a private repository"]
+    fn private_repo_with_gh_login() {
+        let url = std::env::var("OBTAINIT_PRIVATE_REPO").unwrap();
+        let s = Settings { github_cli: true, ..Default::default() };
+        let meta = metadata(&url, &s).unwrap();
+        let app = new_app(&meta.url, SourceKind::Github, &meta.name, Default::default());
+        let latest = crate::resolve::resolve(&app, &s).unwrap();
+        let asset = &latest.assets[0];
+        let (from, o) = private_download(&app, asset, &s).unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let dl = http::download_to(&from, &o, &d.path().join("f"), &mut |_, _| {}).unwrap();
+        assert_eq!(Some(&dl.sha256), asset.sha256.as_ref());
+        println!("{} {} {} bytes, sha256 ok", latest.version, asset.name, dl.bytes);
     }
 }

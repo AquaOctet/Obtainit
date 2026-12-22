@@ -409,6 +409,8 @@ pub struct Settings {
     pub kind_priority: Vec<InstallKind>,
 
     // Accounts
+    /// Use the GitHub CLI's login instead of `github_token`.
+    pub github_cli: bool,
     pub github_token: String,
     pub gitlab_token: String,
     /// The only host `gitlab_token` is sent to.
@@ -475,6 +477,7 @@ impl Default for Settings {
             apps_dir: apps_dir.to_string_lossy().into_owned(),
             keep_downloads: false,
             kind_priority,
+            github_cli: false,
             github_token: String::new(),
             gitlab_token: String::new(),
             gitlab_host: "gitlab.com".into(),
