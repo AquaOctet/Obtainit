@@ -3,7 +3,7 @@
 
 mod forgejo;
 mod generic;
-mod github;
+pub mod github;
 mod gitlab;
 
 use anyhow::{bail, Result};

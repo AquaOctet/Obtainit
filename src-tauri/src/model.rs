@@ -68,6 +68,9 @@ impl InstallKind {
 pub struct Asset {
     pub name: String,
     pub url: String,
+    /// GitHub's API address for the file; works for private repositories.
+    #[serde(default)]
+    pub api_url: Option<String>,
     #[serde(default)]
     pub size: u64,
     /// sha256 hex, when the source publishes one (GitHub does).
@@ -101,6 +104,7 @@ pub struct Release {
 pub struct RawAsset {
     pub name: String,
     pub url: String,
+    pub api_url: Option<String>,
     pub size: u64,
     pub sha256: Option<String>,
     pub updated_at: Option<DateTime<Utc>>,

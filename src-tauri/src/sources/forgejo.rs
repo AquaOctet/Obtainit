@@ -60,6 +60,7 @@ pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
                                     name: x["name"].as_str().unwrap_or_default().to_string(),
                                     url: x["browser_download_url"].as_str().unwrap_or_default().to_string(),
                                     size: x["size"].as_u64().unwrap_or(0),
+                                    api_url: None,
                                     sha256: None,
                                     updated_at: parse_time(x["created_at"].as_str()),
                                 })
