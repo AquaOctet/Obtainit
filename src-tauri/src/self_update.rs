@@ -60,7 +60,16 @@ pub fn current_version() -> &'static str {
 }
 
 fn exe() -> PathBuf {
-    std::env::current_exe().unwrap_or_default()
+    installed_path(std::env::current_exe().unwrap_or_default())
+}
+
+/// Linux adds " (deleted)" to our path once a package update replaces the
+/// file; the new version is at the path without it.
+fn installed_path(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
+        Some(s) if cfg!(target_os = "linux") => s.into(),
+        _ => p,
+    }
 }
 
 pub fn method() -> Method {
@@ -378,6 +387,14 @@ mod tests {
         list_in(&mut apps, &mut false, None);
         assert!(apps.len() == 1 && apps[0].installed.is_some());
         assert!(!is_self(&new_app("https://github.com/x/Obtainit", SourceKind::Github, "x", Default::default())));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn finds_itself_after_being_replaced() {
+        for p in ["/usr/bin/obtainit (deleted)", "/usr/bin/obtainit"] {
+            assert_eq!(installed_path(p.into()), PathBuf::from("/usr/bin/obtainit"));
+        }
     }
 
     #[test]

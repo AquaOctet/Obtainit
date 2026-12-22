@@ -64,6 +64,16 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
+    /// A test starting a program elsewhere can briefly hold our new script open.
+    fn read_idle(p: &Path) -> Result<String> {
+        loop {
+            match read(p) {
+                Err(e) if e.to_string().contains("os error 26") => std::thread::sleep(Duration::from_millis(5)),
+                r => return r,
+            }
+        }
+    }
+
     #[test]
     fn reads_the_login_or_says_what_to_do() {
         let d = tempfile::tempdir().unwrap();
@@ -74,9 +84,9 @@ mod tests {
             p
         };
         let ok = fake("ok", r#"[ "$*" = "auth token --hostname github.com" ] && echo gho_abc"#);
-        assert_eq!(read(&ok).unwrap(), "gho_abc");
+        assert_eq!(read_idle(&ok).unwrap(), "gho_abc");
         for bad in [fake("out", "echo secret; exit 1"), fake("empty", "true"), fake("odd", "echo two words")] {
-            let e = read(&bad).unwrap_err().to_string();
+            let e = read_idle(&bad).unwrap_err().to_string();
             assert!(e.contains("gh auth login") && !e.contains("secret"), "{e}");
         }
         assert!(read(&d.path().join("missing")).is_err());
