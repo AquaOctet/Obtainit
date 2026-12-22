@@ -2,22 +2,23 @@ name: Watch upstream lifter
 
 # Daily: if cjrh/lifter has a release newer than the one lifter-core tracks
 # (crates/lifter-core/UPSTREAM), open a PR with the upstream changes to port.
-# Merging it releases a new Obtainit (auto-release.yml), which installed
-# copies then pick up on their own.
+# Merging it releases nothing; run the Release workflow when ready.
 on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   check:
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Compare with the tracked release
         id: cmp
@@ -27,6 +28,8 @@ jobs:
           pinned=$(sed -n 's/^release=//p' crates/lifter-core/UPSTREAM)
           pinned_commit=$(sed -n 's/^commit=//p' crates/lifter-core/UPSTREAM)
           latest=$(gh api repos/cjrh/lifter/releases/latest --jq .tag_name)
+          # Another project chooses this name; it ends up in sed, a branch and a PR.
+          [[ $latest =~ ^v?[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::unexpected lifter tag"; exit 1; }
           echo "tracked: $pinned  upstream: $latest"
           if [ "$latest" = "$pinned" ]; then
             echo "new=false" >> "$GITHUB_OUTPUT"; exit 0
@@ -37,6 +40,7 @@ jobs:
             echo "new=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           commit=$(gh api "repos/cjrh/lifter/commits/$latest" --jq .sha)
+          [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "::error::unexpected commit id"; exit 1; }
           {
             echo "new=true"
             echo "latest=$latest"
@@ -85,7 +89,7 @@ jobs:
             echo
             echo "lifter-core is lifter's engine restructured as a library, so upstream changes are ported by hand:"
             echo "review the files below, apply what matters to \`crates/lifter-core\`, and push to this branch."
-            echo "**Merging this PR releases a new Obtainit automatically**, and installed copies update themselves."
+            echo "Until that is done, merging only changes the recorded version, not the engine."
             echo
             cat crates/lifter-core/UPSTREAM_CHANGES.md
           } > body.md

@@ -7,8 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 git diff --quiet || { echo "Commit or stash your changes first." >&2; exit 1; }
 v=$(node scripts/bump-version.mjs "${1:-patch}")
-cargo update -p obtainit -p lifter-core --quiet 2>/dev/null || true
+cargo update --workspace --quiet
 git commit -am "Release v$v"
 git tag "v$v"
 git push origin HEAD "v$v"
-echo "Pushed v$v — watch the build at https://github.com/Shantil-K/Obtainit/actions"
+echo "Pushed v$v — watch the build at https://github.com/AquaOctet/Obtainit/actions"
