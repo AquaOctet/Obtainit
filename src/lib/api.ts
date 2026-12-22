@@ -60,6 +60,7 @@ export const api = {
   canLaunch: (id: string) => invoke<boolean>("can_launch", { id }),
   folder: (id: string) => invoke<string | null>("app_folder", { id }),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
+  checkGithubCli: () => invoke<void>("check_github_cli"),
   systemInfo: () => invoke<SystemInfo>("system_info"),
   addBinToPath: () => invoke<string>("add_bin_to_path"),
   importFile: (path: string) => invoke<ImportReport>("import_file", { path }),

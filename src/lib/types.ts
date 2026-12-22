@@ -140,6 +140,7 @@ export interface Settings {
   apps_dir: string;
   keep_downloads: boolean;
   kind_priority: InstallKind[];
+  github_cli: boolean;
   github_token: string;
   gitlab_token: string;
   gitlab_host: string;

@@ -80,7 +80,7 @@ const settings: Settings = {
   confirm_bulk_update: true, self_update_check: true, self_update_auto: false, close_to_tray: true, start_minimized: false, autostart: false,
   bin_dir: "/home/me/.local/bin", apps_dir: "/home/me/Applications", keep_downloads: false,
   kind_priority: ["appimage", "archive", "binary", "deb", "rpm", "pacman", "flatpak", "snap"],
-  github_token: "", gitlab_token: "", gitlab_host: "gitlab.com", forgejo_token: "", forgejo_host: "codeberg.org",
+  github_cli: false, github_token: "", gitlab_token: "", gitlab_host: "gitlab.com", forgejo_token: "", forgejo_host: "codeberg.org",
 };
 
 const system = {

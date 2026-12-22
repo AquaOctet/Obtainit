@@ -22,6 +22,16 @@
   const isWin = $derived(sys?.os === "windows");
   let pathHelp = $state("");
   let showTokens = $state(false);
+  let ghCli = $state("");
+
+  $effect(() => {
+    if (!s.github_cli) return;
+    ghCli = "Checking…";
+    api.checkGithubCli().then(
+      () => (ghCli = "Signed in. Obtainit reads the login when needed and doesn't save it."),
+      (e) => (ghCli = String(e)),
+    );
+  });
 
   const intervals = [
     { v: 0, l: "Never (manual only)" },
@@ -294,7 +304,9 @@
       For private repositories, the token needs read access to their contents.
       <button class="link" onclick={() => openUrl("https://github.com/settings/tokens/new?description=Obtainit")}>Create a GitHub token</button>
     </p>
-    <md-outlined-text-field label="GitHub token" type={showTokens ? "text" : "password"} value={s.github_token}
+    <SwitchRow label="Use my GitHub CLI login" desc={s.github_cli ? ghCli : "One login for everything gh can read, private repositories included."}
+      checked={s.github_cli} onchange={(v) => set("github_cli", v)} />
+    <md-outlined-text-field label={s.github_cli ? "GitHub token (only if gh isn't available)" : "GitHub token"} type={showTokens ? "text" : "password"} value={s.github_token}
       onchange={(e: Event) => set("github_token", val(e).trim())}>
       <md-icon-button slot="trailing-icon" aria-label="Show" onclick={() => (showTokens = !showTokens)}>
         <md-icon>{showTokens ? "visibility_off" : "visibility"}</md-icon>

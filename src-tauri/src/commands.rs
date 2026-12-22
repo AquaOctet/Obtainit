@@ -62,12 +62,16 @@ pub async fn preview_app(h: AppHandle, url: String, source: Option<SourceKind>, 
     blocking(move || {
         let url = sources::normalize_url(&url);
         let kind = source.unwrap_or_else(|| sources::detect_kind(&url));
-        let meta = sources::metadata(kind, &url, &global)?;
+        let meta = sources::metadata(kind, &url, &global)
+            .inspect_err(|e| log::warn!("looking up {url} failed: {e:#}"))?;
         let mut app = import_export::new_app(&meta.url, kind, &meta.name, settings);
         app.icon_url = meta.icon_url.clone();
         let (latest, error) = match resolve::resolve(&app, &global) {
             Ok(l) => (Some(l), None),
-            Err(e) => (None, Some(format!("{e:#}"))),
+            Err(e) => {
+                log::warn!("[{}] no release to install: {e:#}", app.name);
+                (None, Some(format!("{e:#}")))
+            }
         };
         Ok(Preview { source: kind, url: meta.url.clone(), meta, latest, error })
     })
@@ -328,6 +332,12 @@ pub fn save_settings(h: AppHandle, settings: Settings) -> Res<Settings> {
     drop(s);
     let _ = h.emit("settings-changed", &out);
     Ok(out)
+}
+
+/// Fails with what to do when the GitHub CLI has no login to use.
+#[tauri::command]
+pub async fn check_github_cli() -> Res<()> {
+    blocking(sources::gh_cli::recheck).await
 }
 
 #[tauri::command]

@@ -129,6 +129,7 @@ pub fn run() {
             commands::can_launch,
             commands::app_folder,
             commands::save_settings,
+            commands::check_github_cli,
             commands::system_info,
             commands::add_bin_to_path,
             commands::import_file,

@@ -90,6 +90,21 @@ This is a maintained fork of [Shantil-K/Obtainit](https://github.com/Shantil-K/O
 A checksum proves the download matches the release, not that the release is trustworthy: apps run
 with your permissions, and system packages install as root. Only add projects you trust.
 
+## Private GitHub repositories
+
+One login covers every repository you can see. Install the [GitHub CLI](https://cli.github.com), then:
+
+```bash
+gh auth login
+```
+
+In Obtainit, turn on **Settings → Access tokens → Use my GitHub CLI login**. Obtainit asks `gh` for
+the login when it needs it, sends it only to GitHub's API, and doesn't save it. That login can
+usually change your repositories too; Obtainit only reads.
+
+To give Obtainit less access, leave the switch off and paste a fine-grained token with
+**Contents: Read-only**. Each one covers a single account or organization, which may have to approve it.
+
 ## Building
 
 Requirements: Rust (stable), Node 20+, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/)
