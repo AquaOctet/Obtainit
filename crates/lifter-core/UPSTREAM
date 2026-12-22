@@ -1,4 +1,4 @@
 # The lifter release this engine tracks (github.com/cjrh/lifter).
 # Updated by .github/workflows/lifter-upstream.yml.
-release=0.9.0
-commit=ed9a50c4d94ff59f81edfd218d20cc014e853fe5
+release=0.9.1
+commit=3896121889e66c7ecf430f12933d0ea0ca7db71c
