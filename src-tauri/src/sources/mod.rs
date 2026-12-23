@@ -5,7 +5,7 @@ mod forgejo;
 mod generic;
 pub mod gh_cli;
 pub mod github;
-mod gitlab;
+pub mod gitlab;
 
 use anyhow::{bail, Result};
 use chrono::{DateTime, Utc};

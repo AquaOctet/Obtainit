@@ -312,7 +312,7 @@
         <md-icon>{showTokens ? "visibility_off" : "visibility"}</md-icon>
       </md-icon-button>
     </md-outlined-text-field>
-    <div style="height:12px"></div>
+    <p class="muted small-p" style="margin-top:12px">For private GitLab projects, use a token with the read_api scope.</p>
     <div class="grid2">
       <md-outlined-text-field label="GitLab token" type={showTokens ? "text" : "password"} value={s.gitlab_token}
         onchange={(e: Event) => set("gitlab_token", val(e).trim())}></md-outlined-text-field>

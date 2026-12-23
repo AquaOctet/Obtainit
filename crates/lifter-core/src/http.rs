@@ -1,7 +1,8 @@
 //! HTTP helpers. The retry loop is lifter's: retry on 403/408/425/429/5xx
-//! with a growing sleep. Two changes for interactive use: fewer attempts by
-//! default, and an exhausted GitHub/GitLab rate limit fails at once with a
-//! clear message instead of sleeping for minutes.
+//! with a growing sleep. Changes for interactive use: fewer attempts by
+//! default, an exhausted GitHub/GitLab rate limit fails at once with a clear
+//! message instead of sleeping for minutes, and so does a 403 that isn't about
+//! request rates, since asking again can't change it.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -88,6 +89,17 @@ pub fn one_line(body: &str) -> String {
     }
 }
 
+/// What an API says went wrong, or the start of the body.
+fn reason(body: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| {
+            ["error_description", "message", "error"].iter().find_map(|k| v[k].as_str().map(one_line))
+        })
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| one_line(body))
+}
+
 fn header_str<'a>(resp: &'a Response, name: &str) -> Option<&'a str> {
     resp.headers().get(name).and_then(|v| v.to_str().ok())
 }
@@ -123,14 +135,18 @@ pub fn get(url: &str, opts: &RequestOptions) -> Result<Response> {
                 bail!("API rate limit reached for {url}{reset}. Add an access token in Settings to raise the limit.");
             }
             403 | 408 | 425 | 429 | 500 | 502 | 503 | 504 if attempt < max => {
+                let retry_after = resp.headers().contains_key("retry-after");
                 let body = resp.body_mut().read_to_string().unwrap_or_default();
+                if status == 403 && !retry_after && !body.to_lowercase().contains("rate limit") {
+                    bail!("fetching {url}: status {status}: {}", reason(&body));
+                }
                 let wait = (attempt as u64 * 4).min(60);
                 info!("Got status {status} fetching {url}: {}. Retrying in {wait}s", one_line(&body));
                 std::thread::sleep(Duration::from_secs(wait));
             }
             _ => {
                 let body = resp.body_mut().read_to_string().unwrap_or_default();
-                bail!("fetching {url}: status {status}: {}", one_line(&body));
+                bail!("fetching {url}: status {status}: {}", reason(&body));
             }
         }
     }
@@ -235,6 +251,22 @@ mod tests {
         let url = format!("http://{}/", l.local_addr().unwrap());
         let e = agent(false, TEXT_TIMEOUT).get(&url).call().unwrap_err();
         assert!(matches!(e, ureq::Error::RequireHttpsOnly(_)), "{e}");
+    }
+
+    #[test]
+    fn a_refusal_is_not_retried() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let _ = s.read(&mut [0; 4096]);
+            let body = r#"{"error":"x","error_description":"needs [Project: Read]"}"#;
+            write!(s, "HTTP/1.1 403 Forbidden\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        });
+        let start = std::time::Instant::now();
+        let e = get(&url, &RequestOptions { allow_insecure: true, ..Default::default() }).unwrap_err().to_string();
+        assert!(e.ends_with("status 403: needs [Project: Read]"), "{e}");
+        assert!(start.elapsed() < Duration::from_secs(3));
     }
 
     #[test]

@@ -192,6 +192,7 @@ pub fn install(h: &AppHandle, id: &str, asset_name: Option<String>, unattended: 
             ..opts
         };
         let (url, opts) = crate::sources::github::private_download(&app, &asset, &settings)
+            .or_else(|| crate::sources::gitlab::private_download(&app, &asset, &settings))
             .unwrap_or_else(|| (asset.url.clone(), opts));
         log::info!("[{}] downloading {url}", app.name);
         let mut last = 0u64;
