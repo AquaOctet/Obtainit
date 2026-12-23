@@ -139,9 +139,9 @@ The tag makes `.github/workflows/build.yml` build the Linux packages and draft a
 the files, then publish the draft: installed copies offer it as an update from then on. Check that a
 file was built here with `gh attestation verify <file> --repo AquaOctet/Obtainit`.
 
-Upstream lifter is watched daily by `.github/workflows/lifter-upstream.yml`. When cjrh/lifter publishes
-a release newer than the one in `crates/lifter-core/UPSTREAM`, it opens a pull request listing the
-changed engine files and commits. lifter-core is lifter's engine restructured as a library, so
+To see what changed in upstream lifter, run *Check upstream lifter* from the Actions tab. If
+cjrh/lifter has a release newer than the one in `crates/lifter-core/UPSTREAM`, it opens a pull request
+listing the changed engine files and commits. lifter-core is lifter's engine restructured as a library, so
 upstream changes are ported by hand on that branch. Merging the PR releases nothing: when you are
 ready, cut a release as above.
 
