@@ -63,7 +63,8 @@ fn build_tray(h: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     logs::init();
     log::info!("Obtainit {} starting", env!("CARGO_PKG_VERSION"));
-    let store = store::Store::load();
+    let mut store = store::Store::load();
+    self_update::list_self(&mut store);
     let start_hidden =
         std::env::args().any(|a| a == "--minimized") && store.settings.start_minimized
             || std::env::args().any(|a| a == "--hidden");

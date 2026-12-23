@@ -56,6 +56,7 @@ soon as they're published.
   with a live preview of the whole app and contrast warnings; or duplicate a template and tweak it
 
 **Updates itself**
+- Listed among your apps, so you can see update checks working; remove it if you like
 - Checks github.com/AquaOctet/Obtainit releases on startup and on the app schedule
 - Detects how it was installed (AppImage, .deb, .rpm, Windows setup, MSI), downloads the matching
   prebuilt file, verifies its SHA-256, installs it and restarts (optionally fully automatic)

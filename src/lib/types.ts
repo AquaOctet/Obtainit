@@ -133,6 +133,7 @@ export interface Settings {
   confirm_bulk_update: boolean;
   self_update_check: boolean;
   self_update_auto: boolean;
+  self_listed: boolean;
   close_to_tray: boolean;
   start_minimized: boolean;
   autostart: boolean;

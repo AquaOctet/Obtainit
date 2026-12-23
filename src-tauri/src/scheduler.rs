@@ -35,7 +35,7 @@ pub fn run_once(h: &AppHandle) {
         (ids, s.settings.clone())
     };
     if ids.is_empty() {
-        return;
+        return self_check(h);
     }
     log::info!("background check of {} apps", ids.len());
     ops::check_many(h, ids);
@@ -47,7 +47,8 @@ pub fn run_once(h: &AppHandle) {
         let mut fresh = vec![];
         let mut auto = vec![];
         for a in s.apps.iter_mut() {
-            if !a.has_update() {
+            // self_check announces Obtainit's own updates.
+            if !a.has_update() || crate::self_update::is_self(a) {
                 continue;
             }
             let v = a.latest.as_ref().map(|l| l.version.clone()).unwrap_or_default();

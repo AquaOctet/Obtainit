@@ -161,6 +161,13 @@ fn icon_path(app: &App) -> Option<PathBuf> {
 pub fn install(h: &AppHandle, id: &str, asset_name: Option<String>, unattended: bool) -> Result<App> {
     let _busy = Busy::take(h, id)?;
     let (mut app, settings) = snapshot(h, id)?;
+    if crate::self_update::is_self(&app) {
+        crate::self_update::apply_as(h, id).inspect_err(|e| {
+            log::error!("self-update failed: {e:#}");
+            progress(h, id, "error", 0, None, Some(format!("{e:#}")));
+        })?;
+        return Ok(app);
+    }
     if app.latest.is_none() {
         app = check(h, id)?;
     }

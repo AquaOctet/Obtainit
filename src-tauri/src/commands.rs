@@ -222,11 +222,10 @@ pub async fn update_all(h: AppHandle) -> Res<Vec<String>> {
         let ids: Vec<(String, String)> = {
             let st = state(&h);
             let s = st.store.lock().unwrap();
-            s.apps
-                .iter()
-                .filter(|a| a.has_update() && !a.settings.track_only)
-                .map(|a| (a.id.clone(), a.name.clone()))
-                .collect()
+            let mut due: Vec<_> = s.apps.iter().filter(|a| a.has_update() && !a.settings.track_only).collect();
+            // Last, because updating Obtainit restarts it.
+            due.sort_by_key(|a| crate::self_update::is_self(a));
+            due.iter().map(|a| (a.id.clone(), a.name.clone())).collect()
         };
         let mut failed = vec![];
         for (id, name) in ids {
