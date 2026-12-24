@@ -127,6 +127,13 @@ fn parse_release(r: &Value) -> Release {
     }
 }
 
+/// One page of the repository's tags, as GitHub lists them.
+pub fn tags_page(url: &str, s: &Settings, page: usize) -> Result<Value> {
+    let repo = repo_of(url)?;
+    http::get_json(&format!("https://api.github.com/repos/{repo}/tags?per_page=100&page={page}"), &opts(s))
+        .map_err(|e| explain(e, &repo, s))
+}
+
 pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
     let repo = repo_of(&app.url)?;
     let o = opts(s);

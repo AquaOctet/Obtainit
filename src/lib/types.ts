@@ -59,6 +59,9 @@ export interface AppSettings {
   include_prereleases: boolean;
   fallback_to_older_releases: boolean;
   verify_latest_tag: boolean;
+  use_tags: boolean;
+  download_url: string;
+  checksum_url: string;
   release_title_filter: string;
   invert_title_filter: boolean;
   release_notes_filter: string;

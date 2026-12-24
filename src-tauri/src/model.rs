@@ -200,6 +200,12 @@ pub struct AppSettings {
     pub include_prereleases: bool,
     pub fallback_to_older_releases: bool,
     pub verify_latest_tag: bool,
+    /// Take versions from git tags, for projects without releases.
+    pub use_tags: bool,
+    /// Where the files of a tag are, e.g. `https://x.org/{version}/app.zip`.
+    pub download_url: String,
+    /// The SHA-256 list for that file, with the same placeholders.
+    pub checksum_url: String,
     pub release_title_filter: String,
     pub invert_title_filter: bool,
     pub release_notes_filter: String,
@@ -259,6 +265,9 @@ impl Default for AppSettings {
             include_prereleases: false,
             fallback_to_older_releases: true,
             verify_latest_tag: false,
+            use_tags: false,
+            download_url: String::new(),
+            checksum_url: String::new(),
             release_title_filter: String::new(),
             invert_title_filter: false,
             release_notes_filter: String::new(),

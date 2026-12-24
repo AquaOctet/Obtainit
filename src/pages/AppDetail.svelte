@@ -276,7 +276,7 @@
     {#if app.latest && !app.latest.selected && !app.settings.track_only}
       <div class="banner tertiary">
         <md-icon>info</md-icon>
-        <div class="msg">No file in {app.latest.tag} matched this system. Pick one under Files, or adjust the filters under Options.</div>
+        <div class="msg">{#if app.settings.use_tags && !app.settings.download_url}Tags have no files. Add a download link under Options, Releases, or turn on Track only.{:else}No file in {app.latest.tag} matched this system. Pick one under Files, or adjust the filters under Options.{/if}</div>
       </div>
     {/if}
     {#if app.latest?.held_back}

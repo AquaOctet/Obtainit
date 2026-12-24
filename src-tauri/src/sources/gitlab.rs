@@ -72,6 +72,12 @@ pub fn metadata(url: &str, s: &Settings) -> Result<Meta> {
     })
 }
 
+pub fn tags_page(url: &str, s: &Settings, page: usize) -> Result<Value> {
+    let (origin, enc, path) = project_of(url)?;
+    http::get_json(&format!("{origin}/api/v4/projects/{enc}/repository/tags?per_page=100&page={page}"), &opts(s, &origin))
+        .map_err(|e| explain(e, &path, s))
+}
+
 pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
     let (origin, enc, path) = project_of(&app.url)?;
     let list = http::get_json(

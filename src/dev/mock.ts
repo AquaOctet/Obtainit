@@ -6,6 +6,7 @@ import type { App, AppSettings, Asset, Settings } from "../lib/types";
 
 const base: AppSettings = {
   include_prereleases: false, fallback_to_older_releases: true, verify_latest_tag: false,
+  use_tags: false, download_url: "", checksum_url: "",
   release_title_filter: "", invert_title_filter: false, release_notes_filter: "", invert_notes_filter: false,
   sort_method: "date", use_latest_asset_date: false, min_update_age_days: 0, version_source: "tag",
   version_extraction_regex: "", match_group: "", version_compare: "newer", asset_filter: "",

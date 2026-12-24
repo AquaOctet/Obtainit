@@ -6,6 +6,7 @@ mod generic;
 pub mod gh_cli;
 pub mod github;
 pub mod gitlab;
+mod tags;
 
 use anyhow::{bail, Result};
 use chrono::{DateTime, Utc};
@@ -134,9 +135,20 @@ fn drop_unsafe_assets(list: &mut [Release]) {
     }
 }
 
+/// The web page of a tag.
+fn tag_page_url(app: &App, tag: &str) -> String {
+    let base = app.url.trim_end_matches('/');
+    match app.source {
+        SourceKind::Github => format!("{base}/releases/tag/{tag}"),
+        SourceKind::Gitlab => format!("{base}/-/tags/{tag}"),
+        _ => format!("{base}/src/tag/{tag}"),
+    }
+}
+
 /// All releases, newest first as the source reports them.
 pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
     let mut list = match app.source {
+        k if app.settings.use_tags && tags::supported(k) => tags::releases(app, s)?,
         SourceKind::Github => github::releases(app, s)?,
         SourceKind::Gitlab => gitlab::releases(app, s)?,
         SourceKind::Forgejo => forgejo::releases(app, s)?,
@@ -144,6 +156,9 @@ pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
         SourceKind::Json => generic::json_release(app, s)?,
     };
     if list.is_empty() {
+        if tags::any(app, s) {
+            bail!("this project has version tags but no releases; turn on \"Use git tags\" under Options, Releases");
+        }
         bail!("no releases found");
     }
     drop_unsafe_assets(&mut list);

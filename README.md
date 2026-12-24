@@ -30,6 +30,7 @@ soon as they're published.
 
 **Per-app options (Obtainium's, plus lifter's)**
 - Include prereleases · fall back to older releases · verify GitHub's "latest" tag
+- **Projects with tags but no releases** (like Blender): version from the git tags, files from a download link you set
 - Filter release titles / notes by regex (invertible) · sort by date, version or API order
 - Minimum release age · use latest file upload as release date
 - Version from tag, title or date · version extraction regex + match group · "any change" mode (for `nightly` tags, with commit tracking)
