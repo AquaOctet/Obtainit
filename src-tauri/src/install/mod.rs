@@ -1,5 +1,6 @@
 //! Installing, updating, removing and launching apps.
 
+pub mod existing;
 mod linux;
 mod portable;
 mod windows;
