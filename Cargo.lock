@@ -2181,7 +2181,7 @@ dependencies = [
 
 [[package]]
 name = "lifter-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "bzip2",
@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "obtainit"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "chrono",
