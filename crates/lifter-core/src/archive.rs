@@ -339,7 +339,11 @@ pub fn extract_targets(
 
 /// Extract everything into `dest_dir`, replacing it. If the archive holds a
 /// single top-level folder, its contents become `dest_dir`.
-pub fn extract_all(path: &Path, kind: ArchiveKind, dest_dir: &Path) -> Result<()> {
+///
+/// `keep` lists files (relative to `dest_dir`) that the old folder holds and
+/// the user would miss; they are copied into the new one before the swap.
+/// Returns where they ended up.
+pub fn extract_all(path: &Path, kind: ArchiveKind, dest_dir: &Path, keep: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let parent = dest_dir
         .parent()
         .ok_or_else(|| anyhow!("bad destination {}", dest_dir.display()))?;
@@ -385,6 +389,17 @@ pub fn extract_all(path: &Path, kind: ArchiveKind, dest_dir: &Path) -> Result<()
         staging.clone()
     };
 
+    let mut kept = vec![];
+    for rel in keep {
+        match carry_over(&dest_dir.join(rel), &root, rel) {
+            Ok(to) => kept.extend(to),
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(e).with_context(|| format!("keeping {}", rel.display()));
+            }
+        }
+    }
+
     let backup = parent.join(format!(
         ".{}.obtainit-old",
         dest_dir.file_name().and_then(|s| s.to_str()).unwrap_or("app")
@@ -403,7 +418,39 @@ pub fn extract_all(path: &Path, kind: ArchiveKind, dest_dir: &Path) -> Result<()
     }
     let _ = std::fs::remove_dir_all(&backup);
     let _ = std::fs::remove_dir_all(&staging);
-    Ok(())
+    Ok(kept)
+}
+
+/// Copy one file of the old folder into the new one. A file the new version
+/// ships itself wins; the old one is then kept next to it.
+fn carry_over(from: &Path, root: &Path, rel: &Path) -> Result<Option<PathBuf>> {
+    let mut rel = rel.to_path_buf();
+    let mut to = root.join(&rel);
+    let dir = to.parent().unwrap_or(root).to_path_buf();
+    std::fs::create_dir_all(&dir)?;
+    // The archive may have put a link where the old version had a folder.
+    if !dir.canonicalize()?.starts_with(root.canonicalize()?) {
+        bail!("the new version links its folder to somewhere else");
+    }
+    if to.symlink_metadata().is_ok() {
+        if to.is_file() && std::fs::read(&to)? == std::fs::read(from)? {
+            return Ok(None);
+        }
+        let mut name = to.file_name().unwrap_or_default().to_os_string();
+        name.push(".before-update");
+        rel.set_file_name(name);
+        to = root.join(&rel);
+        if to.symlink_metadata().is_ok() {
+            std::fs::remove_file(&to)?;
+        }
+    }
+    #[cfg(unix)]
+    if from.symlink_metadata()?.file_type().is_symlink() {
+        std::os::unix::fs::symlink(std::fs::read_link(from)?, &to)?;
+        return Ok(Some(rel));
+    }
+    std::fs::copy(from, &to)?;
+    Ok(Some(rel))
 }
 
 #[cfg(unix)]
@@ -460,10 +507,10 @@ mod tests {
         let a = tar_gz(&[("app-1.0/bin/app", b"x"), ("app-1.0/README", b"r")]);
         let out = tempfile::tempdir().unwrap();
         let dest = out.path().join("app");
-        extract_all(a.path(), ArchiveKind::TarGz, &dest).unwrap();
+        extract_all(a.path(), ArchiveKind::TarGz, &dest, &[]).unwrap();
         assert!(dest.join("bin/app").exists());
         // Again, replacing the old copy.
-        extract_all(a.path(), ArchiveKind::TarGz, &dest).unwrap();
+        extract_all(a.path(), ArchiveKind::TarGz, &dest, &[]).unwrap();
         assert!(dest.join("README").exists());
     }
 

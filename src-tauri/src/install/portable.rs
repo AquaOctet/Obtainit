@@ -4,10 +4,13 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
+use chrono::{DateTime, Utc};
 use lifter_core::archive::{self, ArchiveKind, Entry};
 
 use super::{base_name, linux, slug, windows, Ctx, Outcome};
+use crate::model::Installed;
+use crate::system;
 
 fn exe_suffix(name: &str) -> &'static str {
     if cfg!(windows) && !name.to_lowercase().ends_with(".exe") {
@@ -280,11 +283,54 @@ pub fn find_main_executable(dir: &Path, hints: &[String]) -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
+/// Files in an app's folder that were added or changed after it was installed:
+/// databases, settings and the like that a program writes next to itself.
+/// Includes those that earlier updates carried over. Relative to `dir`.
+pub fn own_files(dir: &Path, inst: &Installed) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = inst.kept.iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).cloned().collect();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let Ok(md) = e.metadata() else { continue };
+            if md.is_dir() {
+                stack.push(e.path());
+                continue;
+            }
+            let mut when = md.modified().map(DateTime::<Utc>::from).unwrap_or_else(|_| Utc::now());
+            // Unlike the modification time, this one can't come from an archive.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                when = when.max(DateTime::from_timestamp(md.ctime(), md.ctime_nsec() as u32).unwrap_or(when));
+            }
+            if when > inst.installed_at && (md.is_file() || md.file_type().is_symlink()) {
+                if let Ok(rel) = e.path().strip_prefix(dir) {
+                    if !out.iter().any(|f| f == rel) {
+                        out.push(rel.to_path_buf());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Unpack the whole archive into `<apps dir>/<slug>` and add a menu entry.
 fn folder(ctx: &Ctx, kind: ArchiveKind) -> Result<Outcome> {
     let dest = PathBuf::from(&ctx.settings.apps_dir).join(slug(&ctx.app.name));
     ctx.may_write(&dest)?;
-    archive::extract_all(ctx.file, kind, &dest)?;
+    let keep = match ctx.previous {
+        Some(p) if dest.is_dir() => own_files(&dest, p),
+        _ => vec![],
+    };
+    if !keep.is_empty() {
+        // A running program would go on writing to the copy being replaced.
+        if system::runs_from(&dest) {
+            bail!("{} is running and keeps files in its own folder; close it and try again", ctx.app.name);
+        }
+        log::info!("[{}] keeping {} file(s) added or changed since it was installed", ctx.app.name, keep.len());
+    }
+    let kept = archive::extract_all(ctx.file, kind, &dest, &keep)?;
     let hints = vec![base_name(ctx.app), slug(&ctx.app.name), slug(&ctx.app.name).replace('-', "")];
     let exe = find_main_executable(&dest, &hints);
     if let Some(e) = &exe {
@@ -293,6 +339,7 @@ fn folder(ctx: &Ctx, kind: ArchiveKind) -> Result<Outcome> {
     let mut out = Outcome {
         paths: vec![dest.to_string_lossy().into_owned()],
         executable: exe.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        kept,
         ..Default::default()
     };
     if ctx.app.settings.create_shortcut {

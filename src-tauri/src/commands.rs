@@ -135,6 +135,7 @@ fn manual_install(version: &str) -> Installed {
         installed_at: chrono::Utc::now(),
         sha256: None,
         manual: true,
+        kept: vec![],
     }
 }
 

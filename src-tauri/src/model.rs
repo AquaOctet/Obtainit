@@ -160,6 +160,10 @@ pub struct Installed {
     /// Marked as installed by hand rather than installed by Obtainit.
     #[serde(default)]
     pub manual: bool,
+    /// Files in the app's folder that aren't part of the download, carried
+    /// over by an update. Relative to the folder.
+    #[serde(default)]
+    pub kept: Vec<std::path::PathBuf>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
