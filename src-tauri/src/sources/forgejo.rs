@@ -35,6 +35,11 @@ pub fn metadata(url: &str, s: &Settings) -> Result<Meta> {
     })
 }
 
+pub fn tags_page(url: &str, s: &Settings, page: usize) -> Result<Value> {
+    let (origin, segs) = split_repo(url, 2)?;
+    http::get_json(&format!("{origin}/api/v1/repos/{}/{}/tags?limit=50&page={page}", segs[0], segs[1]), &opts(s, &origin))
+}
+
 pub fn releases(app: &App, s: &Settings) -> Result<Vec<Release>> {
     let (origin, segs) = split_repo(&app.url, 2)?;
     let repo = format!("{}/{}", segs[0], segs[1]);

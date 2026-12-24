@@ -67,6 +67,24 @@
               <SwitchRow label="Verify the 'latest' tag" desc="Use the release GitHub marks as latest."
                 bind:checked={settings.verify_latest_tag} />
             {/if}
+            {#if source === "github" || source === "gitlab" || source === "forgejo"}
+              <SwitchRow label="Use git tags" desc="For projects that tag versions but publish no releases, like Blender."
+                bind:checked={settings.use_tags} />
+              {#if settings.use_tags}
+                <p class="muted hint">
+                  Tags only give the version, so say where the files are. <code>{"{version}"}</code>,
+                  <code>{"{major}"}</code>, <code>{"{minor}"}</code>, <code>{"{patch}"}</code> and
+                  <code>{"{tag}"}</code> are filled in. Without a link, turn on Track only under Behaviour.
+                </p>
+                <md-outlined-text-field label="Download link" value={settings.download_url}
+                  placeholder={"https://example.org/{major}.{minor}/app-{version}-linux-x64.tar.xz"}
+                  oninput={(e: Event) => (settings.download_url = val(e))}></md-outlined-text-field>
+                <md-outlined-text-field label="Checksum link (optional)" value={settings.checksum_url}
+                  placeholder={"https://example.org/{major}.{minor}/app-{version}.sha256"}
+                  supporting-text="The project's SHA-256 list. The download is refused if it doesn't match."
+                  oninput={(e: Event) => (settings.checksum_url = val(e))}></md-outlined-text-field>
+              {/if}
+            {/if}
             <div class="pair">
               <md-outlined-text-field label="Filter release titles by regex" value={settings.release_title_filter}
                 oninput={(e: Event) => (settings.release_title_filter = val(e))}></md-outlined-text-field>

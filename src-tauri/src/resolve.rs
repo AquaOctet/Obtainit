@@ -73,7 +73,7 @@ pub fn detect_kind(name: &str, settings: &AppSettings) -> InstallKind {
     Unknown
 }
 
-fn regex_or_err(src: &str, what: &str) -> Result<Option<regex::Regex>> {
+pub fn regex_or_err(src: &str, what: &str) -> Result<Option<regex::Regex>> {
     if src.trim().is_empty() {
         return Ok(None);
     }
@@ -137,7 +137,7 @@ pub fn rank_assets(release: &Release, app: &AppSettings, global: &Settings) -> R
     Ok(out.into_iter().map(|(_, a)| a).collect())
 }
 
-fn matches_filter(text: &str, re: &Option<regex::Regex>, invert: bool) -> bool {
+pub fn matches_filter(text: &str, re: &Option<regex::Regex>, invert: bool) -> bool {
     match re {
         Some(re) => re.is_match(text) != invert,
         None => true,
