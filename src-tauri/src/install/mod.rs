@@ -482,7 +482,13 @@ mod tests {
         // File dates are only a few milliseconds exact.
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::copy("/bin/sleep", dir.join("srv")).unwrap();
-        let mut run = std::process::Command::new(dir.join("srv")).arg("30").spawn().unwrap();
+        // "Text file busy" while another test is starting a program.
+        let mut run = (0..50)
+            .find_map(|_| {
+                let r = std::process::Command::new(dir.join("srv")).arg("30").spawn();
+                r.inspect_err(|_| std::thread::sleep(std::time::Duration::from_millis(20))).ok()
+            })
+            .expect("the copied program starts");
         let res = f.install("tool.tar", &a, Some(&first), false);
         run.kill().unwrap();
         run.wait().unwrap();
