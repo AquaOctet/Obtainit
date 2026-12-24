@@ -479,6 +479,8 @@ mod tests {
         let a = f.tar("tool.tar", &["one", "two", "three"]);
         let first = f.install("tool.tar", &a, None, false).unwrap();
         let dir = PathBuf::from(&first.paths[0]);
+        // File dates are only a few milliseconds exact.
+        std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::copy("/bin/sleep", dir.join("srv")).unwrap();
         let mut run = std::process::Command::new(dir.join("srv")).arg("30").spawn().unwrap();
         let res = f.install("tool.tar", &a, Some(&first), false);
