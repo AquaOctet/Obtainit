@@ -52,6 +52,8 @@ pub struct Outcome {
     pub executable: Option<String>,
     pub package_name: Option<String>,
     pub desktop_entry: Option<String>,
+    /// Files of the old copy that were carried over into the new one.
+    pub kept: Vec<PathBuf>,
 }
 
 /// File-system friendly name: "My App" -> "my-app".
@@ -104,7 +106,8 @@ pub fn install(ctx: &Ctx) -> Result<Installed> {
         if out.package_name.is_none() {
             out.package_name = prev.package_name.clone();
         }
-        if out.desktop_entry.is_none() {
+        // A menu entry only still fits if it starts the same program.
+        if out.desktop_entry.is_none() && (out.executable.is_none() || out.executable == prev.executable) {
             out.desktop_entry = prev.desktop_entry.clone();
         }
         if out.executable.is_none() {
@@ -128,6 +131,7 @@ pub fn install(ctx: &Ctx) -> Result<Installed> {
         installed_at: Utc::now(),
         sha256: None,
         manual: false,
+        kept: out.kept,
     })
 }
 
@@ -137,7 +141,7 @@ fn remove_replaced(ctx: &Ctx, prev: &Installed, out: &Outcome) {
         InstallKind::Binary | InstallKind::Archive | InstallKind::AppImage => {
             for old in &prev.paths {
                 if !out.paths.iter().any(|new| Path::new(new).starts_with(old)) {
-                    remove_path(old);
+                    remove_installed(ctx.app, prev, old);
                 }
             }
             if let Some(entry) = prev.desktop_entry.as_ref().filter(|e| Some(*e) != out.desktop_entry.as_ref()) {
@@ -163,6 +167,40 @@ fn remove_desktop_entry(entry: &str) {
     }
 }
 
+/// Remove a file or folder of an install, but set aside what the program or
+/// the user put in the folder since.
+fn remove_installed(app: &App, inst: &Installed, p: &str) {
+    let dir = Path::new(p);
+    if dir.is_dir() {
+        let kept = portable::own_files(dir, inst);
+        if !kept.is_empty() {
+            match set_aside(dir, &kept) {
+                Ok(to) => log::warn!("[{}] files added since the install were kept in {}", app.name, to.display()),
+                Err(e) => {
+                    log::error!("[{}] {p} was left in place, its files could not be set aside: {e:#}", app.name);
+                    return;
+                }
+            }
+        }
+    }
+    remove_path(p);
+}
+
+/// Move `files` out of `dir` into a new folder next to it.
+fn set_aside(dir: &Path, files: &[PathBuf]) -> Result<PathBuf> {
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    let to = (1..)
+        .map(|n| dir.with_file_name(if n == 1 { format!("{name}-kept-files") } else { format!("{name}-kept-files-{n}") }))
+        .find(|p| p.symlink_metadata().is_err())
+        .expect("endless names");
+    for f in files {
+        let dest = to.join(f);
+        std::fs::create_dir_all(dest.parent().unwrap_or(&to))?;
+        std::fs::rename(dir.join(f), dest)?;
+    }
+    Ok(to)
+}
+
 fn remove_path(p: &str) {
     let path = Path::new(p);
     let res = if path.is_dir() {
@@ -186,7 +224,7 @@ pub fn uninstall(app: &App, inst: &Installed, settings: &Settings) -> Result<()>
     match inst.kind {
         InstallKind::Binary | InstallKind::Archive | InstallKind::AppImage => {
             for p in &inst.paths {
-                remove_path(p);
+                remove_installed(app, inst, p);
             }
         }
         InstallKind::Deb | InstallKind::Rpm | InstallKind::Pacman | InstallKind::Flatpak | InstallKind::Snap => {
@@ -398,6 +436,69 @@ mod tests {
         let a = f.tar("tool2.tar", &["one", "two", "three"]);
         let second = f.install("tool2.tar", &a, Some(&first), false).unwrap();
         assert!(!Path::new(&first.paths[0]).exists() && Path::new(&second.paths[0]).is_dir());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn updates_keep_files_the_program_wrote() {
+        let mut f = Fixture::new();
+        let a = f.tar("tool.tar", &["one", "two", "three"]);
+        let mut first = f.install("tool.tar", &a, None, false).unwrap();
+        // Shipped files keep the archive's dates, even when newer than now.
+        first.installed_at = Utc::now();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let dir = PathBuf::from(&first.paths[0]);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        std::fs::write(dir.join("data/tool.db"), b"keys").unwrap();
+        std::fs::write(dir.join("two"), b"edited").unwrap();
+
+        let b = f.tar("tool2.tar", &["one", "two", "four"]);
+        let mut second = f.install("tool2.tar", &b, Some(&first), false).unwrap();
+        let read = |n: &str| std::fs::read(dir.join(n)).ok();
+        assert_eq!(read("data/tool.db").unwrap(), b"keys");
+        assert_eq!(read("two").unwrap(), b"new");
+        assert_eq!(read("two.before-update").unwrap(), b"edited");
+        assert!(read("three").is_none() && read("one.before-update").is_none());
+
+        // The copies are new files, so the next update must keep them too.
+        second.installed_at = Utc::now();
+        let third = f.install("tool2.tar", &b, Some(&second), false).unwrap();
+        assert_eq!(read("data/tool.db").unwrap(), b"keys");
+
+        // Switching to "extract programs" or uninstalling sets them aside.
+        f.app.settings.extract_targets = vec!["one".into()];
+        let fourth = f.install("tool2.tar", &b, Some(&third), false).unwrap();
+        assert!(!dir.exists() && fourth.paths[0].ends_with("bin/one"));
+        assert_eq!(std::fs::read(dir.with_file_name("tool-kept-files").join("data/tool.db")).unwrap(), b"keys");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_running_program_with_data_is_not_replaced() {
+        let f = Fixture::new();
+        let a = f.tar("tool.tar", &["one", "two", "three"]);
+        let first = f.install("tool.tar", &a, None, false).unwrap();
+        let dir = PathBuf::from(&first.paths[0]);
+        std::fs::copy("/bin/sleep", dir.join("srv")).unwrap();
+        let mut run = std::process::Command::new(dir.join("srv")).arg("30").spawn().unwrap();
+        let res = f.install("tool.tar", &a, Some(&first), false);
+        run.kill().unwrap();
+        run.wait().unwrap();
+        assert!(res.unwrap_err().to_string().contains("is running"));
+        f.install("tool.tar", &a, Some(&first), false).unwrap();
+        assert!(dir.join("srv").exists());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_menu_entry_does_not_outlive_its_program() {
+        let mut f = Fixture::new();
+        let a = f.tar("tool.tar", &["one", "two", "three"]);
+        let mut first = f.install("tool.tar", &a, None, false).unwrap();
+        first.desktop_entry = Some("/nowhere/obtainit-tool.desktop".into());
+        f.app.settings.extract_targets = vec!["one".into(), "two".into()];
+        let second = f.install("tool.tar", &a, Some(&first), false).unwrap();
+        assert_eq!((second.desktop_entry, second.paths.len()), (None, 2));
     }
 
     #[test]

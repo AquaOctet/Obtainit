@@ -87,6 +87,17 @@ pub fn info(bin_dir: &str) -> SystemInfo {
     }
 }
 
+/// Is a program from inside `dir` running? Only known on Linux.
+pub fn runs_from(dir: &std::path::Path) -> bool {
+    let Ok(dir) = dir.canonicalize() else { return false };
+    std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|p| std::fs::read_link(p.path().join("exe")).ok())
+        .any(|exe| exe.starts_with(&dir))
+}
+
 /// A `Command` that does not flash a console window on Windows.
 pub fn command(program: &str) -> Command {
     #[allow(unused_mut)]

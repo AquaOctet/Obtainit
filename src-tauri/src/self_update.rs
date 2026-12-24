@@ -171,6 +171,7 @@ fn list_in(apps: &mut Vec<App>, listed: &mut bool, kind: Option<InstallKind>) ->
             sha256: None,
             // Not installed by Obtainit, so it never removes itself.
             manual: true,
+            kept: vec![],
         });
     }
     first

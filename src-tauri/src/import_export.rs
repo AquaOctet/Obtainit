@@ -270,6 +270,7 @@ fn lifter(t: &str, defaults: &Settings) -> Result<Report> {
                 installed_at: Utc::now(),
                 sha256: None,
                 manual: true,
+                kept: vec![],
             });
         }
         r.added.push(a);
