@@ -122,6 +122,7 @@ pub fn run() {
             commands::install_app,
             commands::update_all,
             commands::uninstall_app,
+            commands::find_existing,
             commands::mark_installed,
             commands::mark_not_installed,
             commands::ignore_version,

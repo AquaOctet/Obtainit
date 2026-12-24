@@ -55,6 +55,15 @@ export interface Installed {
   manual: boolean;
 }
 
+/** An app in the desktop's menu. */
+export interface Existing {
+  name: string;
+  entry: string;
+  command: string;
+  likely: boolean;
+  version: string | null;
+}
+
 export interface AppSettings {
   include_prereleases: boolean;
   fallback_to_older_releases: boolean;

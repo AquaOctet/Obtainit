@@ -2,7 +2,7 @@
   import { openPath, openUrl } from "@tauri-apps/plugin-opener";
   import { store, statusOf } from "../lib/state.svelte";
   import { api } from "../lib/api";
-  import type { AppSettings, SourceKind } from "../lib/types";
+  import type { AppSettings, Existing, SourceKind } from "../lib/types";
   import { KIND_LABEL, SOURCE_LABEL, STATUS, ago, bytes, date } from "../lib/format";
   import TopBar from "../components/TopBar.svelte";
   import AppIcon from "../components/AppIcon.svelte";
@@ -24,6 +24,8 @@
   let alsoUninstall = $state(true);
   let markOpen = $state(false);
   let markVersion = $state("");
+  let existing = $state<Existing[]>([]);
+  let markEntry = $state("");
   let canLaunch = $state(false);
   let selected = $state<string | null>(null);
 
@@ -127,9 +129,25 @@
     if (r) store.upsert(r);
   }
 
+  async function openMark() {
+    markVersion = app?.installed?.version || app?.latest?.version || "";
+    markEntry = app?.installed?.manual ? (app.installed.desktop_entry ?? "") : "";
+    existing = [];
+    markOpen = true;
+    if (app?.installed && !app.installed.manual) return;
+    existing = (await store.run(() => api.findExisting(id))) ?? [];
+    if (!markEntry && existing[0]?.likely) pickExisting(existing[0].entry);
+  }
+
+  function pickExisting(entry: string) {
+    markEntry = entry;
+    markVersion = existing.find((e) => e.entry === entry)?.version ?? markVersion;
+  }
+
   async function markInstalled() {
     markOpen = false;
-    const r = await store.run(() => api.markInstalled(id, markVersion), "Marked as installed");
+    const r = await store.run(() => api.markInstalled(id, markVersion, markEntry), "Marked as installed");
+    canLaunch = await api.canLaunch(id);
     if (r) store.upsert(r);
   }
 
@@ -191,7 +209,7 @@
             </md-menu-item>
           {/if}
           <md-divider></md-divider>
-          <md-menu-item onclick={() => { markVersion = app.latest?.version ?? app.installed?.version ?? ""; markOpen = true; }}>
+          <md-menu-item onclick={openMark}>
             <md-icon slot="start">done_all</md-icon><div slot="headline">Mark as installed…</div>
           </md-menu-item>
           {#if app.installed}
@@ -251,6 +269,11 @@
             <md-icon slot="icon">{status === "update" ? "upgrade" : "download"}</md-icon>{mainLabel}
           </md-filled-button>
         {/if}
+      {/if}
+      {#if !app.installed}
+        <md-outlined-button onclick={openMark} disabled={busy}>
+          <md-icon slot="icon">search</md-icon>I already have it
+        </md-outlined-button>
       {/if}
       {#if app.settings.track_only && app.latest && status !== "installed"}
         <md-filled-button onclick={() => store.run(() => api.markInstalled(id), "Marked as updated")}>
@@ -409,6 +432,19 @@
     <div slot="headline">Mark as installed</div>
     <div slot="content">
       <p class="muted">Use this when you installed {app.name} yourself. Obtainit will offer updates newer than this version.</p>
+      {#if existing.length}
+        <md-outlined-select label="Program on this computer" value={markEntry} menu-positioning="popover"
+          onchange={(e: Event) => pickExisting((e.target as HTMLInputElement).value)}>
+          <md-select-option value=""><div slot="headline">None</div></md-select-option>
+          {#each existing as e (e.entry)}
+            <md-select-option value={e.entry} title={e.entry}><div slot="headline">{e.name}</div></md-select-option>
+          {/each}
+        </md-outlined-select>
+        {#if markEntry}
+          <p class="muted mono">{existing.find((e) => e.entry === markEntry)?.command ?? markEntry}</p>
+          <p class="muted">Open will start this one. An update installs a separate copy that Obtainit manages, and leaves this one for you to remove.</p>
+        {/if}
+      {/if}
       <md-outlined-text-field label="Installed version" value={markVersion}
         oninput={(e: Event) => (markVersion = (e.target as HTMLInputElement).value)}></md-outlined-text-field>
     </div>

@@ -244,9 +244,20 @@ pub async fn uninstall_app(h: AppHandle, id: String) -> Res<App> {
     blocking(move || ops::uninstall(&h, &id)).await
 }
 
-/// Record a version as installed (Obtainium's "mark as updated").
+/// Apps in the desktop's menu that could be this one, installed another way.
 #[tauri::command]
-pub fn mark_installed(h: AppHandle, id: String, version: Option<String>) -> Res<App> {
+pub async fn find_existing(h: AppHandle, id: String) -> Res<Vec<install::existing::Existing>> {
+    blocking(move || Ok(install::existing::find(&ops::snapshot(&h, &id)?.0))).await
+}
+
+/// Record a version as installed (Obtainium's "mark as updated"). `entry` is
+/// the menu entry of a copy installed another way, for the Open button.
+#[tauri::command]
+pub fn mark_installed(h: AppHandle, id: String, version: Option<String>, entry: Option<String>) -> Res<App> {
+    let entry = entry.filter(|e| !e.is_empty());
+    if entry.as_ref().is_some_and(|e| !e.ends_with(".desktop") || !std::path::Path::new(e).is_file()) {
+        return Err("that menu entry no longer exists".into());
+    }
     ops::modify(&h, &id, |a| {
         let v = version
             .filter(|v| !v.trim().is_empty())
@@ -263,6 +274,10 @@ pub fn mark_installed(h: AppHandle, id: String, version: Option<String>) -> Res<
                 m.commit = commit;
                 a.installed = Some(m);
             }
+        }
+        // Obtainit's own installs keep the entry they came with.
+        if let Some(i) = a.installed.as_mut().filter(|i| i.manual && entry.is_some()) {
+            i.desktop_entry = entry;
         }
     })
     .map_err(err)

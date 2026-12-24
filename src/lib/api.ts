@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   App,
   AppSettings,
+  Existing,
   ImportReport,
   LogLine,
   Preview,
@@ -51,8 +52,9 @@ export const api = {
   install: (id: string, asset?: string) => invoke<App>("install_app", { id, asset: asset ?? null }),
   updateAll: () => invoke<string[]>("update_all"),
   uninstall: (id: string) => invoke<App>("uninstall_app", { id }),
-  markInstalled: (id: string, version?: string) =>
-    invoke<App>("mark_installed", { id, version: version ?? null }),
+  findExisting: (id: string) => invoke<Existing[]>("find_existing", { id }),
+  markInstalled: (id: string, version?: string, entry?: string) =>
+    invoke<App>("mark_installed", { id, version: version ?? null, entry: entry ?? null }),
   markNotInstalled: (id: string) => invoke<App>("mark_not_installed", { id }),
   ignoreVersion: (id: string, version: string | null) => invoke<App>("ignore_version", { id, version }),
   preferAsset: (id: string, asset: string) => invoke<App>("prefer_asset", { id, asset }),

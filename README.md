@@ -37,6 +37,7 @@ soon as they're published.
 - File-name filter regex (invertible) · automatic OS/CPU matching (lifter's scoring) · force an install type
 - Files to extract from archives and rename (lifter's `target_filename(s)_to_extract_from_archive` / `desired_filename`)
 - Silent install / custom installer arguments · menu shortcut · SHA-256 verification (GitHub digests)
+- Use a copy you installed another way: **I already have it** finds it in your app menu
 - Track-only · exempt from background updates · skip notifications · ignore a version
 - Custom launch command · command to run after each update
 
