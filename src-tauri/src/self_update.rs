@@ -1,6 +1,6 @@
 //! Obtainit updating itself from its own GitHub releases, using the same
 //! engine it uses for every other app. It works out how it was installed
-//! (AppImage, .deb, .rpm, Windows installer or MSI) and fetches the matching
+//! (AppImage, .deb, .rpm, Mac app, Windows installer or MSI) and fetches the matching
 //! prebuilt file from the newest release.
 
 use std::path::PathBuf;
@@ -29,6 +29,8 @@ pub enum Method {
     AppImage,
     Deb,
     Rpm,
+    /// A Mac app in a folder we can find again.
+    App,
     /// Windows NSIS setup (per-user install).
     Nsis,
     Msi,
@@ -72,6 +74,13 @@ fn installed_path(p: PathBuf) -> PathBuf {
     }
 }
 
+/// The Mac app we run from. An app opened straight from a download runs from
+/// a temporary copy, which can't be updated.
+fn bundle(exe: &std::path::Path) -> Option<PathBuf> {
+    let app = exe.ancestors().find(|p| p.extension().is_some_and(|x| x == "app"))?;
+    (!app.to_string_lossy().contains("/AppTranslocation/") && !app.starts_with("/Volumes")).then(|| app.into())
+}
+
 pub fn method() -> Method {
     if cfg!(debug_assertions) {
         return Method::Dev;
@@ -86,6 +95,9 @@ pub fn method() -> Method {
             return Method::Msi;
         }
         return Method::Portable;
+    }
+    if cfg!(target_os = "macos") {
+        return if bundle(&exe()).is_some() { Method::App } else { Method::Portable };
     }
     // Programs started from another AppImage inherit its variables, so check
     // that we really run from inside this one.
@@ -108,6 +120,7 @@ fn kind_for(m: &Method) -> Option<InstallKind> {
         Method::AppImage => InstallKind::AppImage,
         Method::Deb => InstallKind::Deb,
         Method::Rpm => InstallKind::Rpm,
+        Method::App => InstallKind::Dmg,
         Method::Nsis => InstallKind::Installer,
         Method::Msi => InstallKind::Msi,
         Method::Portable | Method::Dev => return None,
@@ -334,6 +347,12 @@ pub fn apply_as(h: &AppHandle, progress_id: &str) -> Result<()> {
             }
             detached(&format!("sleep 1; exec {}{flag}", sh_quote(&exe().to_string_lossy())))?;
         }
+        Method::App => {
+            let target = bundle(&exe()).context("can't tell where Obtainit is installed")?;
+            crate::install::macos::update_self(&file, &target)?;
+            let args = if hidden { " --args --hidden" } else { "" };
+            detached(&format!("sleep 1; exec open -n {}{args}", sh_quote(&target.to_string_lossy())))?;
+        }
         Method::Nsis | Method::Msi => {
             // The installer needs Obtainit closed: wait for us to exit,
             // install silently, then start the new version.
@@ -396,6 +415,15 @@ mod tests {
         for p in ["/usr/bin/obtainit (deleted)", "/usr/bin/obtainit"] {
             assert_eq!(installed_path(p.into()), PathBuf::from("/usr/bin/obtainit"));
         }
+    }
+
+    #[test]
+    fn finds_the_mac_app_it_runs_from() {
+        let at = |p: &str| bundle(std::path::Path::new(p));
+        assert_eq!(at("/Applications/Obtainit.app/Contents/MacOS/obtainit"), Some("/Applications/Obtainit.app".into()));
+        assert_eq!(at("/private/var/folders/x/T/AppTranslocation/1/d/Obtainit.app/Contents/MacOS/obtainit"), None);
+        assert_eq!(at("/Volumes/Obtainit/Obtainit.app/Contents/MacOS/obtainit"), None);
+        assert_eq!(at("/usr/local/bin/obtainit"), None);
     }
 
     #[test]

@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::base_name;
+use super::{base_name, macos};
 use crate::model::App;
 use crate::system::{has, run_stdout};
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Existing {
     pub name: String,
-    /// The `.desktop` file.
+    /// The `.desktop` file, or the app itself on a Mac.
     pub entry: String,
     /// What it runs.
     pub command: String,
@@ -23,6 +23,9 @@ pub struct Existing {
 }
 
 fn menu_dirs() -> Vec<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return dirs::home_dir().map(|h| h.join("Applications")).into_iter().chain(["/Applications".into()]).collect();
+    }
     let mut dirs: Vec<PathBuf> = dirs::data_dir().into_iter().collect();
     dirs.extend(dirs::data_dir().map(|d| d.join("flatpak/exports/share")));
     dirs.extend(["/var/lib/flatpak/exports/share", "/usr/local/share", "/usr/share"].map(PathBuf::from));
@@ -30,11 +33,15 @@ fn menu_dirs() -> Vec<PathBuf> {
 }
 
 /// Letters and digits only, so "Pedalboard 3" matches "pedalboard-3".
-fn squash(s: &str) -> String {
+pub(super) fn squash(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
 fn parse(path: &Path) -> Option<Existing> {
+    if macos::is_bundle(path) {
+        let entry = path.to_string_lossy().into_owned();
+        return Some(Existing { name: path.file_stem()?.to_string_lossy().into_owned(), command: entry.clone(), entry, likely: false, version: None });
+    }
     let text = std::fs::read_to_string(path).ok()?;
     // Only the first section describes the app; later ones are its actions.
     let main = text.split("\n[").next()?;
@@ -47,6 +54,10 @@ fn parse(path: &Path) -> Option<Existing> {
 }
 
 fn package_version(entry: &str) -> Option<String> {
+    if macos::is_bundle(Path::new(entry)) {
+        let info = Path::new(entry).join("Contents/Info.plist");
+        return run_stdout("plutil", &["-extract", "CFBundleShortVersionString", "raw", &info.to_string_lossy()]).filter(|v| !v.is_empty());
+    }
     if !entry.starts_with("/usr/share/") {
         return None;
     }
@@ -63,7 +74,7 @@ fn find_in(dirs: &[PathBuf], app: &App) -> Vec<Existing> {
     for dir in dirs {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = e.path();
-            if path.extension().is_none_or(|x| x != "desktop") {
+            if path.extension().is_none_or(|x| x != "desktop") && !macos::is_bundle(&path) {
                 continue;
             }
             // The first folder wins, as it does in the menu itself.

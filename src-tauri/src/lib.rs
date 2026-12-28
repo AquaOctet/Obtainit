@@ -144,6 +144,13 @@ pub fn run() {
             commands::self_update_check,
             commands::self_update_apply,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Obtainit");
+        .build(tauri::generate_context!())
+        .expect("error while running Obtainit")
+        .run(|_h, _event| {
+            // Clicking the Dock icon brings a hidden window back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_main(_h);
+            }
+        });
 }

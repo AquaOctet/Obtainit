@@ -8,7 +8,7 @@ use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Utc};
 use lifter_core::archive::{self, ArchiveKind, Entry};
 
-use super::{base_name, linux, slug, windows, Ctx, Outcome};
+use super::{base_name, linux, macos, slug, windows, Ctx, Outcome};
 use crate::model::Installed;
 use crate::system;
 
@@ -115,6 +115,12 @@ pub fn archive(ctx: &Ctx) -> Result<Outcome> {
         _ if matches!(kind, ArchiveKind::Gz | ArchiveKind::Xz) => "binaries",
         _ => "auto",
     };
+
+    if cfg!(target_os = "macos") && mode != "binaries" {
+        if let Some(bundle) = macos::bundle_in(&archive::list_entries(ctx.file, kind)?) {
+            return macos::archive(ctx, kind, &bundle);
+        }
+    }
 
     if mode == "binaries" {
         let patterns = if !targets.is_empty() {
@@ -342,7 +348,7 @@ fn folder(ctx: &Ctx, kind: ArchiveKind) -> Result<Outcome> {
         kept,
         ..Default::default()
     };
-    if ctx.app.settings.create_shortcut {
+    if ctx.app.settings.create_shortcut && !cfg!(target_os = "macos") {
         if let Some(e) = &exe {
             out.desktop_entry = if cfg!(windows) {
                 windows::create_shortcut(ctx, e).ok()

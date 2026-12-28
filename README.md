@@ -2,6 +2,7 @@
 
 An [Obtainium](https://github.com/ImranR98/Obtainium)-style updater for **Linux and Windows** desktops.
 This fork is tested and released for **Linux only**; the Windows code is inherited and untested.
+A macOS version is being tried out, see [macOS test build](#macos-test-build).
 Track apps on GitHub, GitLab, Codeberg/Forgejo or any download page, and install new releases as
 soon as they're published.
 
@@ -71,7 +72,7 @@ crates/lifter-core/   lifter's engine as a library: http (retry/backoff), scrape
 src-tauri/src/
   sources/            GitHub, GitLab, Forgejo, HTML, JSON
   resolve.rs          release filtering pipeline + asset ranking
-  install/            portable (lifter), linux (AppImage/deb/rpm/pacman/flatpak/snap), windows
+  install/            portable (lifter), linux (AppImage/deb/rpm/pacman/flatpak/snap), macos, windows
   ops.rs              check / download / verify / install / uninstall
   scheduler.rs        background checks, notifications, auto-updates
   import_export.rs    Obtainit, Obtainium, lifter.config, URL lists
@@ -119,7 +120,7 @@ npm run tauri dev        # run with hot reload
 npm run tauri build      # Linux: .deb, .rpm, .AppImage   Windows: NSIS .exe, .msi
 ```
 
-Windows installers must be built on Windows.
+Windows installers must be built on Windows, and Mac apps on a Mac.
 
 Tests:
 
@@ -130,6 +131,19 @@ cargo test -p obtainit -- --ignored --nocapture    # real downloads/installs int
 
 UI preview in a normal browser with a fake backend: `VITE_MOCK=1 npx vite`, then open
 `http://localhost:1420/?page=app&id=ripgrep` (also `?page=add`, `?page=settings`, `?theme=dark`).
+
+## macOS test build
+
+For Apple Silicon (M1 and newer), macOS 11 or later. It isn't part of the releases yet: open the newest
+green *Build* run in the Actions tab and download `obtainit-macos-test` (you need to be signed in to GitHub).
+
+1. Unzip it, open the `.dmg` and drag Obtainit to Applications.
+2. Open it. macOS blocks it, because it isn't signed with a paid Apple developer account.
+3. Go to *System Settings → Privacy & Security*, scroll down and choose **Open Anyway**. This is needed once.
+
+It installs apps from `.dmg`, `.zip` and `.tar.gz` files into `~/Applications`, and command-line tools into
+`~/.local/bin`. It refuses an app whose code signature is damaged, and an update signed by a different
+developer than the copy you have. `.pkg` installers aren't supported.
 
 ## Releases and lifter updates
 

@@ -59,6 +59,58 @@ jobs:
             target/release/bundle/rpm/Obtainit*.rpm
             target/release/bundle/appimage/Obtainit*.AppImage
 
+  # A test build, not part of releases: nothing below uses its files.
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - run: npm ci --ignore-scripts
+
+      - run: cargo test --locked --workspace
+
+      # Needs other projects' servers, so only when started by hand.
+      - name: Install a real app
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cargo test --locked -p obtainit mac_app -- --ignored --nocapture
+
+      - run: npm run tauri build -- -- --locked
+
+      - name: Start it from the disk image
+        run: |
+          mkdir -p shots mnt
+          hdiutil attach -readonly -nobrowse -mountpoint mnt target/release/bundle/dmg/*.dmg
+          ditto mnt/Obtainit.app /Applications/Obtainit.app
+          hdiutil detach mnt
+          codesign --verify --deep --strict --verbose=2 /Applications/Obtainit.app
+          open /Applications/Obtainit.app
+          sleep 15
+          screencapture -x shots/obtainit.png || true
+          pgrep -x obtainit
+          grep "starting" "$HOME/Library/Application Support/obtainit/obtainit.log"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: obtainit-macos-test
+          if-no-files-found: error
+          path: target/release/bundle/dmg/*.dmg
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: macos-screenshot
+          path: shots
+
   release:
     needs: build
     if: github.event_name == 'push' && github.ref_type == 'tag'

@@ -14,6 +14,7 @@ export type InstallKind =
   | "installer"
   | "msi"
   | "msix"
+  | "dmg"
   | "unknown";
 
 export interface Asset {
@@ -223,7 +224,7 @@ export interface SelfUpdate {
   current: string;
   latest: string | null;
   available: boolean;
-  method: "app_image" | "deb" | "rpm" | "nsis" | "msi" | "portable" | "dev";
+  method: "app_image" | "deb" | "rpm" | "app" | "nsis" | "msi" | "portable" | "dev";
   can_install: boolean;
   asset: Asset | null;
   notes: string;

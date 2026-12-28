@@ -41,6 +41,7 @@ export const KIND_LABEL: Record<InstallKind, string> = {
   installer: "Installer",
   msi: "MSI",
   msix: "MSIX",
+  dmg: "Mac disk image",
   unknown: "Other",
 };
 
@@ -56,6 +57,7 @@ export const KIND_ICON: Record<InstallKind, string> = {
   installer: "install_desktop",
   msi: "install_desktop",
   msix: "install_desktop",
+  dmg: "deployed_code",
   unknown: "draft",
 };
 
