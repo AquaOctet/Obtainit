@@ -336,6 +336,7 @@ pub fn add_to_path(dir: &str) -> Result<()> {
 }
 
 #[cfg(test)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod tests {
     use super::*;
 
