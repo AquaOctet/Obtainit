@@ -2,6 +2,7 @@
 
 An [Obtainium](https://github.com/ImranR98/Obtainium)-style updater for **Linux and Windows** desktops.
 This fork is tested and released for **Linux only**; the Windows code is inherited and untested.
+The macOS version is a test, see [macOS](#macos-test).
 Track apps on GitHub, GitLab, Codeberg/Forgejo or any download page, and install new releases as
 soon as they're published.
 
@@ -71,7 +72,7 @@ crates/lifter-core/   lifter's engine as a library: http (retry/backoff), scrape
 src-tauri/src/
   sources/            GitHub, GitLab, Forgejo, HTML, JSON
   resolve.rs          release filtering pipeline + asset ranking
-  install/            portable (lifter), linux (AppImage/deb/rpm/pacman/flatpak/snap), windows
+  install/            portable (lifter), linux (AppImage/deb/rpm/pacman/flatpak/snap), macos, windows
   ops.rs              check / download / verify / install / uninstall
   scheduler.rs        background checks, notifications, auto-updates
   import_export.rs    Obtainit, Obtainium, lifter.config, URL lists
@@ -119,7 +120,7 @@ npm run tauri dev        # run with hot reload
 npm run tauri build      # Linux: .deb, .rpm, .AppImage   Windows: NSIS .exe, .msi
 ```
 
-Windows installers must be built on Windows.
+Windows installers must be built on Windows, and Mac apps on a Mac.
 
 Tests:
 
@@ -131,6 +132,19 @@ cargo test -p obtainit -- --ignored --nocapture    # real downloads/installs int
 UI preview in a normal browser with a fake backend: `VITE_MOCK=1 npx vite`, then open
 `http://localhost:1420/?page=app&id=ripgrep` (also `?page=add`, `?page=settings`, `?theme=dark`).
 
+## macOS (test)
+
+For Apple Silicon (M1 and newer), macOS 11 or later. It is built and tested automatically, but hasn't had
+much use on real Macs yet.
+
+1. Download the `.dmg` from the newest release, open it and drag Obtainit to Applications.
+2. Open it. macOS blocks it, because it isn't signed with a paid Apple developer account.
+3. Go to *System Settings → Privacy & Security*, scroll down and choose **Open Anyway**. This is needed once.
+
+It installs apps from `.dmg`, `.zip` and `.tar.gz` files into `~/Applications`, and command-line tools into
+`~/.local/bin`. It refuses an app whose code signature is damaged, and an update signed by a different
+developer than the copy you have. `.pkg` installers aren't supported.
+
 ## Releases and lifter updates
 
 ```bash
@@ -138,7 +152,7 @@ scripts/release.sh prepare patch   # or minor / major / 1.2.3; then open and mer
 scripts/release.sh tag             # tags merged main
 ```
 
-The tag makes `.github/workflows/build.yml` build the Linux packages and draft a GitHub release. Test
+The tag makes `.github/workflows/build.yml` build the Linux packages and the Mac disk image, and draft a GitHub release. Test
 the files, then publish the draft: installed copies offer it as an update from then on. Check that a
 file was built here with `gh attestation verify <file> --repo AquaOctet/Obtainit`.
 

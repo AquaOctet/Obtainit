@@ -62,7 +62,10 @@ pub fn detect_kind(name: &str, settings: &AppSettings) -> InstallKind {
     if archive::detect_kind(&l).is_some() {
         return Archive;
     }
-    if [".dmg", ".pkg", ".apk", ".aab", ".ipa"].iter().any(|e| l.ends_with(e)) {
+    if l.ends_with(".dmg") {
+        return Dmg;
+    }
+    if [".pkg", ".apk", ".aab", ".ipa"].iter().any(|e| l.ends_with(e)) {
         return Unknown;
     }
     // lifter: no dot in the last 8 characters means a bare binary.
@@ -271,6 +274,7 @@ mod tests {
         assert_eq!(detect_kind("tokei-x86_64-pc-windows-msvc.exe", &s), InstallKind::Binary);
         assert_eq!(detect_kind("dictomatic", &s), InstallKind::Binary);
         assert_eq!(detect_kind("app.pkg.tar.zst", &s), InstallKind::Pacman);
-        assert_eq!(detect_kind("app.dmg", &s), InstallKind::Unknown);
+        assert_eq!(detect_kind("app.dmg", &s), InstallKind::Dmg);
+        assert_eq!(detect_kind("app.pkg", &s), InstallKind::Unknown);
     }
 }

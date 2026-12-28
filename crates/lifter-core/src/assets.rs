@@ -94,6 +94,7 @@ pub fn asset_score(name: &str, platform: Platform) -> i32 {
         || lower.contains("apple")
         || lower.contains("macos")
         || lower.contains("osx")
+        || ["-mac.", "-mac-", "_mac.", "_mac_"].iter().any(|m| lower.contains(m))
         || ends_with_any(&lower, MAC_ONLY) && !lower.ends_with(".pkg.tar.zst");
     let win_named = lower.contains("windows") || lower.contains("win64") || lower.contains("win32")
         || lower.contains("-win.") || lower.contains("_win.") || lower.contains("-win-");
@@ -235,6 +236,8 @@ mod tests {
     const LINUX: Platform = Platform { os: "linux", arch: "x86_64" };
     const WIN: Platform = Platform { os: "windows", arch: "x86_64" };
 
+    const MAC: Platform = Platform { os: "macos", arch: "aarch64" };
+
     fn names(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
     }
@@ -268,6 +271,15 @@ mod tests {
         let n = names(&["App-1.2.0.AppImage", "App-Setup-1.2.0.exe", "App-1.2.0-arm64.AppImage"]);
         assert_eq!(best_assets(&n, LINUX), vec![&n[0]]);
         assert_eq!(best_assets(&n, WIN), vec![&n[1]]);
+    }
+
+    #[test]
+    fn picks_the_apple_silicon_build() {
+        let n = names(&["App-1.2.0-mac-x64.dmg", "App-1.2.0-mac-arm64.dmg", "App-1.2.0-arm64.AppImage", "App-1.2.0-win-arm64.exe"]);
+        assert_eq!(best_assets(&n, MAC), vec![&n[1]]);
+        let n = names(&["App.dmg", "App.AppImage", "App.exe"]);
+        assert_eq!(best_assets(&n, MAC), vec![&n[0]]);
+        assert!(asset_score("app-mac-x64.zip", LINUX) <= 0);
     }
 
     #[test]

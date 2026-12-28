@@ -7,6 +7,7 @@
   let { settings = $bindable(), source }: { settings: AppSettings; source: SourceKind } = $props();
 
   const isWin = $derived(store.system?.os === "windows");
+  const isMac = $derived(store.system?.os === "macos");
   const kinds = $derived(store.system?.supported_kinds ?? []);
 
   let open = $state<Record<string, boolean>>({ source: true });
@@ -185,8 +186,10 @@
               <SwitchRow label="Install silently" desc="Detects NSIS, Inno Setup, Squirrel and WiX installers."
                 bind:checked={settings.silent_install} />
             {/if}
-            <SwitchRow label={isWin ? "Add to Start menu" : "Add to app menu"}
-              desc="For AppImages and unpacked apps." bind:checked={settings.create_shortcut} />
+            {#if !isMac}
+              <SwitchRow label={isWin ? "Add to Start menu" : "Add to app menu"}
+                desc="For AppImages and unpacked apps." bind:checked={settings.create_shortcut} />
+            {/if}
             <SwitchRow label="Verify checksums" desc="Check SHA-256 digests when the source publishes them."
               bind:checked={settings.verify_checksum} />
           {:else if sec.key === "behaviour"}

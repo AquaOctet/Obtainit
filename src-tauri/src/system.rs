@@ -30,7 +30,9 @@ fn distro() -> String {
                 .find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string()))
         })
         .unwrap_or_else(|| {
-            if cfg!(windows) {
+            if cfg!(target_os = "macos") {
+                format!("macOS {}", run_stdout("sw_vers", &["-productVersion"]).unwrap_or_default())
+            } else if cfg!(windows) {
                 "Windows".into()
             } else {
                 std::env::consts::OS.into()
@@ -45,6 +47,8 @@ pub fn supported_kinds() -> &'static Vec<InstallKind> {
         let mut v = vec![Binary, Archive];
         if cfg!(windows) {
             v.extend([Installer, Msi, Msix]);
+        } else if cfg!(target_os = "macos") {
+            v.push(Dmg);
         } else if cfg!(target_os = "linux") {
             v.push(AppImage);
             if has("dpkg") {
@@ -87,9 +91,13 @@ pub fn info(bin_dir: &str) -> SystemInfo {
     }
 }
 
-/// Is a program from inside `dir` running? Only known on Linux.
+/// Is a program from inside `dir` running? Not known on Windows.
 pub fn runs_from(dir: &std::path::Path) -> bool {
     let Ok(dir) = dir.canonicalize() else { return false };
+    if cfg!(target_os = "macos") {
+        return run_stdout("ps", &["-axo", "comm="])
+            .is_some_and(|all| all.lines().any(|exe| std::path::Path::new(exe).canonicalize().is_ok_and(|e| e.starts_with(&dir))));
+    }
     std::fs::read_dir("/proc")
         .into_iter()
         .flatten()

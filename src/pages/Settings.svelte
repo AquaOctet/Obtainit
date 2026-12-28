@@ -15,11 +15,12 @@
   const su = $derived(store.selfUpdate);
   const selfProg = $derived(store.progress["obtainit-self"]);
   const METHOD: Record<string, string> = {
-    app_image: "AppImage", deb: "DEB package", rpm: "RPM package", nsis: "Windows installer",
+    app_image: "AppImage", deb: "DEB package", app: "a Mac app", rpm: "RPM package", nsis: "Windows installer",
     msi: "MSI", portable: "portable copy", dev: "development build",
   };
   const sys = $derived(store.system);
   const isWin = $derived(sys?.os === "windows");
+  const isMac = $derived(sys?.os === "macos");
   let pathHelp = $state("");
   let showTokens = $state(false);
   let ghCli = $state("");
@@ -267,7 +268,7 @@
       </div>
     {/if}
     <div class="dir-row">
-      <md-outlined-text-field label={isWin ? "Apps folder (portable apps)" : "Apps folder (AppImages & unpacked apps)"} value={s.apps_dir}
+      <md-outlined-text-field label={isWin ? "Apps folder (portable apps)" : isMac ? "Apps folder" : "Apps folder (AppImages & unpacked apps)"} value={s.apps_dir}
         onchange={(e: Event) => set("apps_dir", val(e))}>
         <md-icon slot="leading-icon">apps</md-icon>
       </md-outlined-text-field>
@@ -349,7 +350,7 @@
           {#if su?.error}
             Couldn't check: {su.error}
           {:else if su?.available && !su.can_install}
-            {su.method === "dev" ? "This is a development build, so it can't replace itself." : "This copy wasn't installed with an installer, so download the new version yourself."}
+            {su.method === "dev" ? "This is a development build, so it can't replace itself." : su.method === "app" ? "This release has no Mac file Obtainit can install." : "This copy wasn't installed with an installer, so download the new version yourself."}
           {:else if su?.checked_at}
             Installed as {METHOD[su.method]} · checked {ago(su.checked_at)}
           {:else}

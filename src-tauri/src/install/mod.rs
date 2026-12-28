@@ -2,6 +2,7 @@
 
 pub mod existing;
 mod linux;
+pub mod macos;
 mod portable;
 mod windows;
 
@@ -96,6 +97,7 @@ pub fn install(ctx: &Ctx) -> Result<Installed> {
         InstallKind::Pacman => linux::pacman(ctx)?,
         InstallKind::Flatpak => linux::flatpak(ctx)?,
         InstallKind::Snap => linux::snap(ctx)?,
+        InstallKind::Dmg => macos::dmg(ctx)?,
         InstallKind::Installer => windows::installer(ctx)?,
         InstallKind::Msi => windows::msi(ctx)?,
         InstallKind::Msix => windows::msix(ctx)?,
@@ -139,7 +141,7 @@ pub fn install(ctx: &Ctx) -> Result<Installed> {
 /// Remove files of the previous install that the new one didn't take over.
 fn remove_replaced(ctx: &Ctx, prev: &Installed, out: &Outcome) {
     match prev.kind {
-        InstallKind::Binary | InstallKind::Archive | InstallKind::AppImage => {
+        InstallKind::Binary | InstallKind::Archive | InstallKind::AppImage | InstallKind::Dmg => {
             for old in &prev.paths {
                 if !out.paths.iter().any(|new| Path::new(new).starts_with(old)) {
                     remove_installed(ctx.app, prev, old);
@@ -172,7 +174,9 @@ fn remove_desktop_entry(entry: &str) {
 /// the user put in the folder since.
 fn remove_installed(app: &App, inst: &Installed, p: &str) {
     let dir = Path::new(p);
-    if dir.is_dir() {
+    // A Mac app is sealed: its data lives elsewhere, and opening it changes
+    // file dates inside.
+    if dir.is_dir() && !macos::is_bundle(dir) {
         let kept = portable::own_files(dir, inst);
         if !kept.is_empty() {
             match set_aside(dir, &kept) {
@@ -223,7 +227,7 @@ pub fn uninstall(app: &App, inst: &Installed, settings: &Settings) -> Result<()>
     }
     log::info!("[{}] uninstalling ({})", app.name, inst.kind.label());
     match inst.kind {
-        InstallKind::Binary | InstallKind::Archive | InstallKind::AppImage => {
+        InstallKind::Binary | InstallKind::Archive | InstallKind::AppImage | InstallKind::Dmg => {
             for p in &inst.paths {
                 remove_installed(app, inst, p);
             }
@@ -240,10 +244,15 @@ pub fn uninstall(app: &App, inst: &Installed, settings: &Settings) -> Result<()>
     Ok(())
 }
 
+fn mac_app(inst: &Installed) -> Option<&Path> {
+    inst.paths.iter().chain(&inst.desktop_entry).map(Path::new).find(|p| macos::is_bundle(p))
+}
+
 /// Can this install be started from Obtainit?
 pub fn launchable(app: &App, inst: &Installed) -> bool {
     !app.settings.launch_command.trim().is_empty()
         || inst.desktop_entry.is_some()
+        || mac_app(inst).is_some()
         || matches!(inst.kind, InstallKind::AppImage | InstallKind::Flatpak | InstallKind::Snap)
         || (cfg!(windows) && inst.executable.is_some())
 }
@@ -252,6 +261,9 @@ pub fn launch(app: &App, inst: &Installed) -> Result<()> {
     let cmd = app.settings.launch_command.trim();
     if !cmd.is_empty() {
         return spawn_shell(cmd, &[]);
+    }
+    if let Some(bundle) = mac_app(inst) {
+        return macos::open(bundle);
     }
     match inst.kind {
         InstallKind::Flatpak => {

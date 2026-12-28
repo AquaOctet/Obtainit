@@ -19,6 +19,8 @@ fn find() -> Option<PathBuf> {
             PathBuf::from("/home/linuxbrew/.linuxbrew/bin/gh"),
             home.join(".linuxbrew/bin/gh"),
             home.join(".local/bin/gh"),
+            PathBuf::from("/opt/homebrew/bin/gh"),
+            PathBuf::from("/usr/local/bin/gh"),
         ]
         .into_iter()
         .find(|p| p.is_file())

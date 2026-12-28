@@ -94,6 +94,19 @@ fn neovim_as_folder() {
 
 #[test]
 #[ignore]
+#[cfg(target_os = "macos")]
+fn mac_app_from_a_disk_image() {
+    let d = tempfile::tempdir().unwrap();
+    let inst = install_from("https://github.com/rxhanson/Rectangle", SourceKind::Github, AppSettings::default(), d.path());
+    assert!(inst.kind == crate::model::InstallKind::Dmg && inst.paths[0].ends_with("Rectangle.app"), "{inst:?}");
+    // Apple's own check of the signature and notarisation.
+    println!("{}", runs("spctl", "--status"));
+    let out = std::process::Command::new("spctl").args(["--assess", "--verbose", &inst.paths[0]]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+#[ignore]
 fn html_scrape_7zip() {
     let mut s = AppSettings::default();
     s.html.link_text_regex = r"7z(\d+)-linux-x64\.tar\.xz".into();

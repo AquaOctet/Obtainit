@@ -34,6 +34,8 @@ pub enum InstallKind {
     Installer,
     Msi,
     Msix,
+    /// macOS disk image holding an app.
+    Dmg,
     Unknown,
 }
 
@@ -51,6 +53,7 @@ impl InstallKind {
             InstallKind::Installer => "Windows installer",
             InstallKind::Msi => "MSI installer",
             InstallKind::Msix => "MSIX package",
+            InstallKind::Dmg => "Mac disk image",
             InstallKind::Unknown => "Unknown",
         }
     }
@@ -452,6 +455,8 @@ impl Default for Settings {
                 InstallKind::Binary,
                 InstallKind::Msix,
             ]
+        } else if cfg!(target_os = "macos") {
+            vec![InstallKind::Dmg, InstallKind::Archive, InstallKind::Binary]
         } else {
             vec![
                 InstallKind::AppImage,

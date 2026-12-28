@@ -255,7 +255,11 @@ pub async fn find_existing(h: AppHandle, id: String) -> Res<Vec<install::existin
 #[tauri::command]
 pub fn mark_installed(h: AppHandle, id: String, version: Option<String>, entry: Option<String>) -> Res<App> {
     let entry = entry.filter(|e| !e.is_empty());
-    if entry.as_ref().is_some_and(|e| !e.ends_with(".desktop") || !std::path::Path::new(e).is_file()) {
+    let exists = |e: &str| {
+        let p = std::path::Path::new(e);
+        e.ends_with(".desktop") && p.is_file() || install::macos::is_bundle(p)
+    };
+    if entry.as_ref().is_some_and(|e| !exists(e)) {
         return Err("that menu entry no longer exists".into());
     }
     ops::modify(&h, &id, |a| {
@@ -368,7 +372,8 @@ pub fn add_bin_to_path(h: AppHandle) -> Res<String> {
         install::add_to_path(&bin).map_err(err)?;
         Ok("Added. Programs started from now on will find it.".into())
     } else {
-        Ok(format!("Add this line to ~/.profile (or your shell's rc file), then log in again:\n\nexport PATH=\"{bin}:$PATH\""))
+        let file = if cfg!(target_os = "macos") { "~/.zprofile" } else { "~/.profile" };
+        Ok(format!("Add this line to {file} (or your shell's rc file), then log in again:\n\nexport PATH=\"{bin}:$PATH\""))
     }
 }
 
