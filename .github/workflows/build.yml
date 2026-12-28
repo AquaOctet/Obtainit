@@ -59,7 +59,7 @@ jobs:
             target/release/bundle/rpm/Obtainit*.rpm
             target/release/bundle/appimage/Obtainit*.AppImage
 
-  # A test build, not part of releases: nothing below uses its files.
+  # Not signed with an Apple developer account, so still offered as a test.
   macos:
     runs-on: macos-15
     steps:
@@ -101,9 +101,9 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: obtainit-macos-test
+          name: obtainit-macos
           if-no-files-found: error
-          path: target/release/bundle/dmg/*.dmg
+          path: target/release/bundle/dmg/Obtainit*.dmg
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -112,7 +112,7 @@ jobs:
           path: shots
 
   release:
-    needs: build
+    needs: [build, macos]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -122,7 +122,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: obtainit-linux
+          pattern: obtainit-*
           path: artifacts
       # Lets anyone check a file came from this workflow: gh attestation verify
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -131,6 +131,7 @@ jobs:
             artifacts/**/*.deb
             artifacts/**/*.rpm
             artifacts/**/*.AppImage
+            artifacts/**/*.dmg
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,5 +140,5 @@ jobs:
         run: |
           mapfile -d '' files < <(find artifacts -type f -print0)
           # Installed copies pick their update from these, so allow no strays.
-          [ "${#files[@]}" = 3 ] || { printf '%s\n' "::error::expected 3 files" "${files[@]}"; exit 1; }
+          [ "${#files[@]}" = 4 ] || { printf '%s\n' "::error::expected 4 files" "${files[@]}"; exit 1; }
           gh release create "$TAG" --draft --verify-tag --title "Obtainit $TAG" --generate-notes "${files[@]}"
