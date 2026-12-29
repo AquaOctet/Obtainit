@@ -427,6 +427,17 @@ mod tests {
     }
 
     #[test]
+    fn each_system_picks_its_own_release_file() {
+        let names = ["Obtainit-0.3.0-1.x86_64.rpm", "Obtainit_0.3.0_amd64.AppImage", "Obtainit_0.3.0_amd64.deb", "Obtainit_0.3.0_aarch64.dmg"];
+        let release = Release { assets: names.map(|n| RawAsset { name: n.into(), ..Default::default() }).into(), ..Default::default() };
+        let (kind, want) = if cfg!(target_os = "macos") { (InstallKind::Dmg, names[3]) } else { (InstallKind::AppImage, names[1]) };
+        let ranked = resolve::rank_assets(&release, &app_settings(Some(kind)), &Default::default()).unwrap();
+        let fits: Vec<_> = ranked.iter().filter(|a| a.compatible).map(|a| a.name.as_str()).collect();
+        assert_eq!(fits, [want]);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
     fn build_tools_are_never_taken_for_obtainit() {
         let asset = |n: &str| RawAsset { name: n.into(), ..Default::default() };
         let release = Release {
